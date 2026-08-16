@@ -1,0 +1,3245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>VoxelCraft 3D - Ultimate Voxel Sandbox Engine</title>
+    <!-- Google Fonts for authentic retro & modern UI typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js r128 CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        /* ==========================================================================
+           GLOBAL & RESET STYLES
+           ========================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* ==========================================================================
+           HUD & OVERLAYS
+           ========================================================================== */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            pointer-events: none;
+        }
+
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background-color: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+        }
+
+        #crosshair::before {
+            top: 9px;
+            left: 0;
+            width: 20px;
+            height: 2px;
+        }
+
+        #crosshair::after {
+            top: 0;
+            left: 9px;
+            width: 2px;
+            height: 20px;
+        }
+
+        /* Hotbar UI */
+        #hotbar-container {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        #item-name-tooltip {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 11px;
+            color: #ffffff;
+            background: rgba(0, 0, 0, 0.65);
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: 2px solid #555555;
+            text-shadow: 1px 1px 0 #000;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            pointer-events: none;
+        }
+
+        #item-name-tooltip.visible {
+            opacity: 1;
+        }
+
+        #hotbar {
+            display: flex;
+            background: rgba(30, 30, 30, 0.75);
+            padding: 4px;
+            border-radius: 6px;
+            border: 3px solid #222222;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            gap: 4px;
+        }
+
+        .hotbar-slot {
+            width: 48px;
+            height: 48px;
+            background: rgba(60, 60, 60, 0.5);
+            border: 2px solid #444444;
+            border-radius: 4px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.1s ease, border-color 0.1s ease;
+        }
+
+        .hotbar-slot:hover {
+            background: rgba(90, 90, 90, 0.6);
+        }
+
+        .hotbar-slot.active {
+            border-color: #ffffff;
+            background: rgba(120, 120, 120, 0.6);
+            transform: scale(1.08);
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
+        }
+
+        .hotbar-slot .slot-number {
+            position: absolute;
+            top: 2px;
+            left: 3px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 8px;
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .hotbar-slot canvas {
+            width: 32px !important;
+            height: 32px !important;
+            image-rendering: pixelated;
+        }
+
+        /* Status Bars: Health, Oxygen, Stamina */
+        #status-bars {
+            position: absolute;
+            bottom: 96px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            justify-content: space-between;
+            width: 460px;
+            pointer-events: none;
+        }
+
+        .bar-group {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+        }
+
+        .heart, .bubble, .food {
+            width: 14px;
+            height: 14px;
+            background-size: contain;
+            background-repeat: no-repeat;
+            image-rendering: pixelated;
+        }
+
+        .heart {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23ff3344"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>');
+            filter: drop-shadow(1px 1px 1px #000);
+        }
+
+        .heart.empty {
+            filter: grayscale(1) brightness(0.4);
+        }
+
+        .bubble {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%2344aaff"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="8" r="3" fill="%23ffffff" opacity="0.6"/></svg>');
+            filter: drop-shadow(1px 1px 1px #000);
+        }
+
+        /* F3 Debug Screen */
+        #debug-screen {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            line-height: 1.5;
+            background: rgba(10, 10, 10, 0.65);
+            padding: 10px 14px;
+            border-radius: 6px;
+            border-left: 3px solid #4ade80;
+            color: #e2e8f0;
+            pointer-events: none;
+            text-shadow: 1px 1px 0 #000;
+            display: none;
+            max-width: 440px;
+            z-index: 20;
+        }
+
+        #debug-screen.active {
+            display: block;
+        }
+
+        .debug-title {
+            color: #4ade80;
+            font-weight: 700;
+            margin-bottom: 4px;
+            font-size: 12px;
+        }
+
+        .debug-val {
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        /* Screen Overlays (Underwater, Damage Vignette) */
+        #underwater-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, rgba(0, 80, 160, 0.35) 0%, rgba(0, 40, 100, 0.75) 100%);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            z-index: 5;
+        }
+
+        #underwater-overlay.active {
+            opacity: 1;
+        }
+
+        #damage-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            box-shadow: inset 0 0 100px rgba(255, 0, 0, 0.8);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.15s ease-out;
+            z-index: 6;
+        }
+
+        /* Toast Notifications */
+        #toast-container {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 30;
+            pointer-events: none;
+        }
+
+        .toast {
+            background: rgba(20, 20, 20, 0.85);
+            border-left: 4px solid #38bdf8;
+            padding: 10px 16px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            animation: slideIn 0.3s ease forwards;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* ==========================================================================
+           MENUS & MODALS: Start Screen, Inventory ('E'), Settings ('ESC')
+           ========================================================================== */
+        .modal-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(12px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .modal-screen.active {
+            display: flex !important;
+            pointer-events: auto !important;
+        }
+
+        /* Start Screen */
+        #start-screen {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95));
+        }
+
+        .title-container {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        .game-title {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 38px;
+            color: #4ade80;
+            text-shadow: 4px 4px 0px #166534, 0 0 20px rgba(74, 222, 128, 0.4);
+            margin-bottom: 12px;
+            letter-spacing: 2px;
+        }
+
+        .game-subtitle {
+            font-size: 15px;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .menu-card {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 28px 36px;
+            width: 90%;
+            max-width: 520px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .btn {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:hover {
+            background: #1d4ed8;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-success {
+            background: #16a34a;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
+        }
+
+        .btn-success:hover {
+            background: #15803d;
+            box-shadow: 0 6px 16px rgba(22, 163, 74, 0.45);
+        }
+
+        .btn-secondary {
+            background: #334155;
+            box-shadow: none;
+        }
+
+        .btn-secondary:hover {
+            background: #475569;
+        }
+
+        .controls-hint {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            background: rgba(15, 23, 42, 0.6);
+            padding: 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #cbd5e1;
+        }
+
+        .controls-hint span kbd {
+            background: #1e293b;
+            padding: 3px 6px;
+            border-radius: 4px;
+            border: 1px solid #475569;
+            font-family: 'JetBrains Mono', monospace;
+            color: #38bdf8;
+            font-size: 11px;
+            margin-right: 4px;
+        }
+
+        /* Full Inventory Screen ('E') */
+        #inventory-modal .menu-card {
+            max-width: 680px;
+            width: 90%;
+        }
+
+        .inventory-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 12px;
+        }
+
+        .inventory-title {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 14px;
+            color: #38bdf8;
+        }
+
+        .inventory-search {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 6px 12px;
+            color: #fff;
+            font-size: 12px;
+            outline: none;
+            width: 180px;
+        }
+
+        .inventory-search:focus {
+            border-color: #38bdf8;
+        }
+
+        .inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 8px;
+            max-height: 320px;
+            overflow-y: auto;
+            padding: 8px 4px;
+        }
+
+        .inv-slot {
+            aspect-ratio: 1;
+            background: rgba(15, 23, 42, 0.7);
+            border: 2px solid #334155;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+            padding: 4px;
+            transition: all 0.15s ease;
+        }
+
+        .inv-slot:hover {
+            border-color: #38bdf8;
+            background: rgba(56, 189, 248, 0.15);
+            transform: scale(1.06);
+        }
+
+        .inv-slot canvas {
+            width: 36px !important;
+            height: 36px !important;
+            image-rendering: pixelated;
+        }
+
+        .inv-slot .item-lbl {
+            font-size: 9px;
+            text-align: center;
+            color: #94a3b8;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            width: 100%;
+        }
+
+        /* Settings Screen ('ESC') */
+        .settings-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            color: #e2e8f0;
+        }
+
+        .setting-row label {
+            font-weight: 600;
+        }
+
+        .setting-row input[type="range"] {
+            width: 160px;
+            accent-color: #38bdf8;
+            cursor: pointer;
+        }
+
+        .setting-row select {
+            background: #0f172a;
+            border: 1px solid #334155;
+            color: #fff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 22px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #334155;
+            transition: .2s;
+            border-radius: 22px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .2s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: #22c55e;
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(22px);
+        }
+
+        /* Scrollbar aesthetics */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- HUD Overlay -->
+    <div id="hud">
+        <div id="crosshair"></div>
+
+        <!-- F3 Debug Screen -->
+        <div id="debug-screen">
+            <div class="debug-title">VoxelCraft Engine v1.0.0 (Three.js WebGL)</div>
+            <div>FPS: <span id="dbg-fps" class="debug-val">60</span> (<span id="dbg-ms" class="debug-val">16.6ms</span>)</div>
+            <div>XYZ: <span id="dbg-xyz" class="debug-val">0.00 / 64.00 / 0.00</span></div>
+            <div>Block: <span id="dbg-block" class="debug-val">0 64 0</span></div>
+            <div>Chunk: <span id="dbg-chunk" class="debug-val">0, 0</span> in world</div>
+            <div>Facing: <span id="dbg-facing" class="debug-val">North (Toward -Z)</span></div>
+            <div>Biome: <span id="dbg-biome" class="debug-val">Plains</span></div>
+            <div>Chunks: <span id="dbg-chunks-loaded" class="debug-val">0</span> active (<span id="dbg-faces" class="debug-val">0</span> quads)</div>
+            <div>Flight: <span id="dbg-flight" class="debug-val">Disabled</span> | Light: <span id="dbg-light" class="debug-val">15</span></div>
+            <div>Looking at: <span id="dbg-target" class="debug-val">None</span></div>
+        </div>
+
+        <!-- Status Bars -->
+        <div id="status-bars">
+            <div class="bar-group" id="health-bar"></div>
+            <div class="bar-group" id="oxygen-bar" style="display: none;"></div>
+        </div>
+
+        <!-- Hotbar -->
+        <div id="hotbar-container">
+            <div id="item-name-tooltip">Grass Block</div>
+            <div id="hotbar"></div>
+        </div>
+    </div>
+
+    <!-- Screen Overlays -->
+    <div id="underwater-overlay"></div>
+    <div id="damage-overlay"></div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container"></div>
+
+    <!-- Start / Title Screen -->
+    <div id="start-screen" class="modal-screen active">
+        <div class="title-container">
+            <h1 class="game-title">VOXELCRAFT</h1>
+            <p class="game-subtitle">Next-Gen WebGL Voxel Sandbox Engine</p>
+        </div>
+
+        <div class="menu-card">
+            <button id="btn-play" class="btn btn-success">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                Enter World
+            </button>
+            <button id="btn-world-settings" class="btn btn-secondary">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                Configure Settings
+            </button>
+
+            <div class="controls-hint">
+                <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+                <span><kbd>SPACE</kbd> Jump / Ascend</span>
+                <span><kbd>SHIFT</kbd> Sneak / Descend</span>
+                <span><kbd>CTRL</kbd> Sprint</span>
+                <span><kbd>L-CLICK</kbd> Break Block</span>
+                <span><kbd>R-CLICK</kbd> Place Block</span>
+                <span><kbd>1</kbd>-<kbd>9</kbd> / <kbd>SCROLL</kbd> Hotbar</span>
+                <span><kbd>E</kbd> Full Inventory</span>
+                <span><kbd>F</kbd> Toggle Fly Mode</span>
+                <span><kbd>F3</kbd> Debug Stats</span>
+                <span><kbd>P</kbd> Toggle Weather</span>
+                <span><kbd>ESC</kbd> Pause Menu</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pause & Settings Modal ('ESC') -->
+    <div id="settings-modal" class="modal-screen">
+        <div class="menu-card">
+            <h2 style="font-family: 'Press Start 2P', monospace; font-size: 16px; color: #38bdf8; text-align: center; margin-bottom: 8px;">GAME PAUSED</h2>
+            <div class="settings-grid">
+                <div class="setting-row">
+                    <label>Render Distance: <span id="val-render-dist">4</span> chunks</label>
+                    <input type="range" id="slider-render-dist" min="2" max="8" step="1" value="4">
+                </div>
+                <div class="setting-row">
+                    <label>Field of View (FOV): <span id="val-fov">75</span>°</label>
+                    <input type="range" id="slider-fov" min="60" max="100" step="5" value="75">
+                </div>
+                <div class="setting-row">
+                    <label>Mouse Sensitivity: <span id="val-sens">1.0</span>x</label>
+                    <input type="range" id="slider-sens" min="0.2" max="2.5" step="0.1" value="1.0">
+                </div>
+                <div class="setting-row">
+                    <label>Master Sound Volume: <span id="val-volume">80</span>%</label>
+                    <input type="range" id="slider-volume" min="0" max="100" step="5" value="80">
+                </div>
+                <div class="setting-row">
+                    <label>Time of Day:</label>
+                    <select id="select-time-of-day">
+                        <option value="dynamic">Dynamic Cycle (Normal)</option>
+                        <option value="noon">Always Noon</option>
+                        <option value="sunset">Always Sunset</option>
+                        <option value="midnight">Always Midnight</option>
+                    </select>
+                </div>
+                <div class="setting-row">
+                    <label>Dynamic Shadows</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-shadows" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-row">
+                    <label>Creative Flight Mode</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-flight">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-top: 10px;">
+                <button id="btn-save-world" class="btn btn-secondary" style="flex: 1;">Save World</button>
+                <button id="btn-reset-world" class="btn btn-secondary" style="flex: 1; background: #991b1b;">Reset World</button>
+            </div>
+
+            <button id="btn-resume" class="btn btn-success" style="margin-top: 8px;">Resume Game</button>
+        </div>
+    </div>
+
+    <!-- Creative Inventory Modal ('E') -->
+    <div id="inventory-modal" class="modal-screen">
+        <div class="menu-card">
+            <div class="inventory-header">
+                <div class="inventory-title">BLOCK INVENTORY</div>
+                <input type="text" id="inventory-search-input" class="inventory-search" placeholder="Search blocks...">
+            </div>
+            <div class="inventory-grid" id="inventory-grid"></div>
+            <button id="btn-close-inventory" class="btn btn-secondary" style="margin-top: 12px;">Close (E / ESC)</button>
+        </div>
+    </div>
+
+    <!-- ==========================================================================
+         VOXEL ENGINE CORE JAVASCRIPT
+         ========================================================================== -->
+    <script>
+    /**
+     * VOXELCRAFT 3D GAME ENGINE
+     * A Complete Three.js Procedural Voxel Sandbox Engine
+     */
+    (function() {
+        'use strict';
+
+        /* ==========================================================================
+           1. CONSTANTS, CONFIGURATION & DATA STRUCTURES
+           ========================================================================== */
+        const CONFIG = {
+            CHUNK_SIZE_X: 16,
+            CHUNK_SIZE_Y: 128,
+            CHUNK_SIZE_Z: 16,
+            WATER_LEVEL: 36,
+            GRAVITY: 28.0,
+            PLAYER_HEIGHT: 1.8,
+            PLAYER_WIDTH: 0.6,
+            PLAYER_EYE_HEIGHT: 1.62,
+            WALK_SPEED: 4.8,
+            SPRINT_SPEED: 8.2,
+            FLY_SPEED: 14.0,
+            JUMP_FORCE: 8.5,
+            REACH_DISTANCE: 5.5,
+            DAY_CYCLE_DURATION: 300, // seconds for full day/night cycle
+            CLOUD_HEIGHT: 96,
+            SEED: Math.floor(Math.random() * 65536)
+        };
+
+        const USER_SETTINGS = {
+            renderDistance: 4,
+            fov: 75,
+            sensitivity: 1.0,
+            volume: 0.8,
+            shadows: true,
+            flight: false,
+            timePreset: 'dynamic'
+        };
+
+        /* ==========================================================================
+           2. HIGH-PERFORMANCE MATHEMATICS & PROCEDURAL NOISE ENGINE
+           ========================================================================== */
+        class SimplexNoise {
+            constructor(seed = 1337) {
+                this.p = new Uint8Array(256);
+                this.perm = new Uint8Array(512);
+                this.permMod12 = new Uint8Array(512);
+                this.init(seed);
+            }
+
+            init(seed) {
+                let s = seed % 2147483647;
+                if (s <= 0) s += 2147483646;
+                const nextRandom = () => (s = (s * 16807) % 2147483647) / 2147483647;
+
+                for (let i = 0; i < 256; i++) {
+                    this.p[i] = i;
+                }
+                for (let i = 255; i > 0; i--) {
+                    const r = Math.floor(nextRandom() * (i + 1));
+                    const tmp = this.p[i];
+                    this.p[i] = this.p[r];
+                    this.p[r] = tmp;
+                }
+                for (let i = 0; i < 512; i++) {
+                    this.perm[i] = this.p[i & 255];
+                    this.permMod12[i] = this.perm[i] % 12;
+                }
+            }
+
+            noise2D(xin, yin) {
+                const F2 = 0.5 * (Math.sqrt(3.0) - 1.0);
+                const G2 = (3.0 - Math.sqrt(3.0)) / 6.0;
+                let n0 = 0, n1 = 0, n2 = 0;
+
+                const s = (xin + yin) * F2;
+                const i = Math.floor(xin + s);
+                const j = Math.floor(yin + s);
+                const t = (i + j) * G2;
+                const X0 = i - t;
+                const Y0 = j - t;
+                const x0 = xin - X0;
+                const y0 = yin - Y0;
+
+                let i1, j1;
+                if (x0 > y0) { i1 = 1; j1 = 0; }
+                else { i1 = 0; j1 = 1; }
+
+                const x1 = x0 - i1 + G2;
+                const y1 = y0 - j1 + G2;
+                const x2 = x0 - 1.0 + 2.0 * G2;
+                const y2 = y0 - 1.0 + 2.0 * G2;
+
+                const ii = i & 255;
+                const jj = j & 255;
+
+                const grad2 = [
+                    [1,1],[-1,1],[1,-1],[-1,-1],
+                    [1,0],[-1,0],[1,0],[-1,0],
+                    [0,1],[0,-1],[0,1],[0,-1]
+                ];
+
+                let t0 = 0.5 - x0 * x0 - y0 * y0;
+                if (t0 >= 0) {
+                    t0 *= t0;
+                    const gi0 = this.permMod12[ii + this.perm[jj]];
+                    n0 = t0 * t0 * (grad2[gi0][0] * x0 + grad2[gi0][1] * y0);
+                }
+
+                let t1 = 0.5 - x1 * x1 - y1 * y1;
+                if (t1 >= 0) {
+                    t1 *= t1;
+                    const gi1 = this.permMod12[ii + i1 + this.perm[jj + j1]];
+                    n1 = t1 * t1 * (grad2[gi1][0] * x1 + grad2[gi1][1] * y1);
+                }
+
+                let t2 = 0.5 - x2 * x2 - y2 * y2;
+                if (t2 >= 0) {
+                    t2 *= t2;
+                    const gi2 = this.permMod12[ii + 1 + this.perm[jj + 1]];
+                    n2 = t2 * t2 * (grad2[gi2][0] * x2 + grad2[gi2][1] * y2);
+                }
+
+                return 70.0 * (n0 + n1 + n2);
+            }
+
+            noise3D(xin, yin, zin) {
+                const F3 = 1.0 / 3.0;
+                const G3 = 1.0 / 6.0;
+                let n0, n1, n2, n3;
+
+                const s = (xin + yin + zin) * F3;
+                const i = Math.floor(xin + s);
+                const j = Math.floor(yin + s);
+                const k = Math.floor(zin + s);
+                const t = (i + j + k) * G3;
+                const X0 = i - t;
+                const Y0 = j - t;
+                const Z0 = k - t;
+                const x0 = xin - X0;
+                const y0 = yin - Y0;
+                const z0 = zin - Z0;
+
+                let i1, j1, k1;
+                let i2, j2, k2;
+                if (x0 >= y0) {
+                    if (y0 >= z0) { i1=1; j1=0; k1=0; i2=1; j2=1; k2=0; }
+                    else if (x0 >= z0) { i1=1; j1=0; k1=0; i2=1; j2=0; k2=1; }
+                    else { i1=0; j1=0; k1=1; i2=1; j2=0; k2=1; }
+                } else {
+                    if (y0 < z0) { i1=0; j1=0; k1=1; i2=0; j2=1; k2=1; }
+                    else if (x0 < z0) { i1=0; j1=1; k1=0; i2=0; j2=1; k2=1; }
+                    else { i1=0; j1=1; k1=0; i2=1; j2=1; k2=0; }
+                }
+
+                const x1 = x0 - i1 + G3;
+                const y1 = y0 - j1 + G3;
+                const z1 = z0 - k1 + G3;
+                const x2 = x0 - i2 + 2.0 * G3;
+                const y2 = y0 - j2 + 2.0 * G3;
+                const z2 = z0 - k2 + 2.0 * G3;
+                const x3 = x0 - 1.0 + 3.0 * G3;
+                const y3 = y0 - 1.0 + 3.0 * G3;
+                const z3 = z0 - 1.0 + 3.0 * G3;
+
+                const ii = i & 255;
+                const jj = j & 255;
+                const kk = k & 255;
+
+                const grad3 = [
+                    [1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],
+                    [1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],
+                    [0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]
+                ];
+
+                let t0 = 0.6 - x0*x0 - y0*y0 - z0*z0;
+                if (t0 < 0) n0 = 0.0;
+                else {
+                    t0 *= t0;
+                    const gi0 = this.permMod12[ii + this.perm[jj + this.perm[kk]]];
+                    n0 = t0 * t0 * (grad3[gi0][0]*x0 + grad3[gi0][1]*y0 + grad3[gi0][2]*z0);
+                }
+
+                let t1 = 0.6 - x1*x1 - y1*y1 - z1*z1;
+                if (t1 < 0) n1 = 0.0;
+                else {
+                    t1 *= t1;
+                    const gi1 = this.permMod12[ii + i1 + this.perm[jj + j1 + this.perm[kk + k1]]];
+                    n1 = t1 * t1 * (grad3[gi1][0]*x1 + grad3[gi1][1]*y1 + grad3[gi1][2]*z1);
+                }
+
+                let t2 = 0.6 - x2*x2 - y2*y2 - z2*z2;
+                if (t2 < 0) n2 = 0.0;
+                else {
+                    t2 *= t2;
+                    const gi2 = this.permMod12[ii + i2 + this.perm[jj + j2 + this.perm[kk + k2]]];
+                    n2 = t2 * t2 * (grad3[gi2][0]*x2 + grad3[gi2][1]*y2 + grad3[gi2][2]*z2);
+                }
+
+                let t3 = 0.6 - x3*x3 - y3*y3 - z3*z3;
+                if (t3 < 0) n3 = 0.0;
+                else {
+                    t3 *= t3;
+                    const gi3 = this.permMod12[ii + 1 + this.perm[jj + 1 + this.perm[kk + 1]]];
+                    n3 = t3 * t3 * (grad3[gi3][0]*x3 + grad3[gi3][1]*y3 + grad3[gi3][2]*z3);
+                }
+
+                return 32.0 * (n0 + n1 + n2 + n3);
+            }
+
+            fBm2D(x, y, octaves = 4, persistence = 0.5, lacunarity = 2.0) {
+                let total = 0;
+                let frequency = 1;
+                let amplitude = 1;
+                let maxValue = 0;
+                for (let i = 0; i < octaves; i++) {
+                    total += this.noise2D(x * frequency, y * frequency) * amplitude;
+                    maxValue += amplitude;
+                    amplitude *= persistence;
+                    frequency *= lacunarity;
+                }
+                return total / maxValue;
+            }
+
+            fBm3D(x, y, z, octaves = 3, persistence = 0.5, lacunarity = 2.0) {
+                let total = 0;
+                let frequency = 1;
+                let amplitude = 1;
+                let maxValue = 0;
+                for (let i = 0; i < octaves; i++) {
+                    total += this.noise3D(x * frequency, y * frequency, z * frequency) * amplitude;
+                    maxValue += amplitude;
+                    amplitude *= persistence;
+                    frequency *= lacunarity;
+                }
+                return total / maxValue;
+            }
+        }
+
+        const terrainNoise = new SimplexNoise(CONFIG.SEED);
+        const biomeNoise = new SimplexNoise(CONFIG.SEED + 101);
+        const caveNoise = new SimplexNoise(CONFIG.SEED + 202);
+
+        /* ==========================================================================
+           3. BLOCK REGISTRY & METADATA DEFINITIONS
+           ========================================================================== */
+        const BLOCKS = {
+            AIR: 0,
+            GRASS: 1,
+            DIRT: 2,
+            STONE: 3,
+            COBBLESTONE: 4,
+            WOOD: 5,
+            LEAVES: 6,
+            SAND: 7,
+            GLASS: 8,
+            WATER: 9,
+            PLANKS: 10,
+            BRICK: 11,
+            DIAMOND_ORE: 12,
+            GOLD_ORE: 13,
+            IRON_ORE: 14,
+            COAL_ORE: 15,
+            BEDROCK: 16,
+            BOOKSHELF: 17,
+            TNT: 18,
+            GLOWSTONE: 19,
+            RED_FLOWER: 20,
+            YELLOW_FLOWER: 21,
+            TALL_GRASS: 22,
+            CACTUS: 23,
+            SNOW: 24,
+            ICE: 25,
+            OBSIDIAN: 26,
+            CRAFTING_TABLE: 27,
+            FURNACE: 28,
+            TORCH: 29
+        };
+
+        const BLOCK_DEFS = {
+            [BLOCKS.AIR]: { name: 'Air', transparent: true, solid: false, fluid: false },
+            [BLOCKS.GRASS]: { name: 'Grass Block', solid: true, textures: { top: 0, bottom: 2, side: 1 }, sound: 'grass' },
+            [BLOCKS.DIRT]: { name: 'Dirt', solid: true, textures: { all: 2 }, sound: 'gravel' },
+            [BLOCKS.STONE]: { name: 'Stone', solid: true, textures: { all: 3 }, sound: 'stone' },
+            [BLOCKS.COBBLESTONE]: { name: 'Cobblestone', solid: true, textures: { all: 4 }, sound: 'stone' },
+            [BLOCKS.WOOD]: { name: 'Oak Log', solid: true, textures: { top: 6, bottom: 6, side: 5 }, sound: 'wood' },
+            [BLOCKS.LEAVES]: { name: 'Oak Leaves', solid: true, transparent: true, cutout: true, textures: { all: 7 }, sound: 'grass' },
+            [BLOCKS.SAND]: { name: 'Sand', solid: true, textures: { all: 8 }, sound: 'sand' },
+            [BLOCKS.GLASS]: { name: 'Glass', solid: true, transparent: true, cutout: true, textures: { all: 9 }, sound: 'glass' },
+            [BLOCKS.WATER]: { name: 'Water', solid: false, transparent: true, fluid: true, textures: { all: 10 }, sound: 'water' },
+            [BLOCKS.PLANKS]: { name: 'Oak Planks', solid: true, textures: { all: 11 }, sound: 'wood' },
+            [BLOCKS.BRICK]: { name: 'Bricks', solid: true, textures: { all: 12 }, sound: 'stone' },
+            [BLOCKS.DIAMOND_ORE]: { name: 'Diamond Ore', solid: true, textures: { all: 13 }, sound: 'stone' },
+            [BLOCKS.GOLD_ORE]: { name: 'Gold Ore', solid: true, textures: { all: 14 }, sound: 'stone' },
+            [BLOCKS.IRON_ORE]: { name: 'Iron Ore', solid: true, textures: { all: 15 }, sound: 'stone' },
+            [BLOCKS.COAL_ORE]: { name: 'Coal Ore', solid: true, textures: { all: 16 }, sound: 'stone' },
+            [BLOCKS.BEDROCK]: { name: 'Bedrock', solid: true, textures: { all: 17 }, sound: 'stone', indestructible: true },
+            [BLOCKS.BOOKSHELF]: { name: 'Bookshelf', solid: true, textures: { top: 11, bottom: 11, side: 18 }, sound: 'wood' },
+            [BLOCKS.TNT]: { name: 'TNT', solid: true, textures: { top: 19, bottom: 19, side: 20 }, sound: 'grass' },
+            [BLOCKS.GLOWSTONE]: { name: 'Glowstone', solid: true, emissive: true, textures: { all: 21 }, sound: 'glass' },
+            [BLOCKS.RED_FLOWER]: { name: 'Poppy Flower', solid: false, transparent: true, plant: true, textures: { all: 22 }, sound: 'grass' },
+            [BLOCKS.YELLOW_FLOWER]: { name: 'Dandelion', solid: false, transparent: true, plant: true, textures: { all: 23 }, sound: 'grass' },
+            [BLOCKS.TALL_GRASS]: { name: 'Tall Grass', solid: false, transparent: true, plant: true, textures: { all: 24 }, sound: 'grass' },
+            [BLOCKS.CACTUS]: { name: 'Cactus', solid: true, textures: { top: 26, bottom: 26, side: 25 }, sound: 'cloth' },
+            [BLOCKS.SNOW]: { name: 'Snow Block', solid: true, textures: { top: 27, bottom: 2, side: 28 }, sound: 'snow' },
+            [BLOCKS.ICE]: { name: 'Ice', solid: true, transparent: true, textures: { all: 29 }, sound: 'glass' },
+            [BLOCKS.OBSIDIAN]: { name: 'Obsidian', solid: true, textures: { all: 30 }, sound: 'stone' },
+            [BLOCKS.CRAFTING_TABLE]: { name: 'Crafting Table', solid: true, textures: { top: 31, bottom: 11, side: 32, front: 33 }, sound: 'wood' },
+            [BLOCKS.FURNACE]: { name: 'Furnace', solid: true, textures: { top: 3, bottom: 3, side: 4, front: 34 }, sound: 'stone' },
+            [BLOCKS.TORCH]: { name: 'Torch', solid: false, transparent: true, torch: true, emissive: true, textures: { all: 35 }, sound: 'wood' }
+        };
+
+        /* ==========================================================================
+           4. PROCEDURAL TEXTURE ATLAS GENERATOR (16x16 Pixel Art)
+           ========================================================================== */
+        class TextureAtlasGenerator {
+            constructor() {
+                this.tileSize = 16;
+                this.cols = 8;
+                this.rows = 8;
+                this.canvas = document.createElement('canvas');
+                this.canvas.width = this.tileSize * this.cols;
+                this.canvas.height = this.tileSize * this.rows;
+                this.ctx = this.canvas.getContext('2d');
+                this.ctx.imageSmoothingEnabled = false;
+                this.textureMap = {};
+                this.generateAllTextures();
+            }
+
+            getTilePos(idx) {
+                const col = idx % this.cols;
+                const row = Math.floor(idx / this.cols);
+                return { x: col * this.tileSize, y: row * this.tileSize };
+            }
+
+            paintNoise(x, y, baseColor, variation, alpha = 1.0) {
+                const [r, g, b] = baseColor;
+                for (let py = 0; py < this.tileSize; py++) {
+                    for (let px = 0; px < this.tileSize; px++) {
+                        const delta = (Math.random() - 0.5) * variation;
+                        const cr = Math.min(255, Math.max(0, Math.round(r + delta)));
+                        const cg = Math.min(255, Math.max(0, Math.round(g + delta)));
+                        const cb = Math.min(255, Math.max(0, Math.round(b + delta)));
+                        this.ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha})`;
+                        this.ctx.fillRect(x + px, y + py, 1, 1);
+                    }
+                }
+            }
+
+            generateAllTextures() {
+                const ctx = this.ctx;
+                const s = this.tileSize;
+
+                // 0: Grass Top (Vibrant green with subtle organic speckles)
+                let p = this.getTilePos(0);
+                this.paintNoise(p.x, p.y, [86, 172, 52], 26);
+
+                // 1: Grass Side (Green overhang over rich brown soil)
+                p = this.getTilePos(1);
+                this.paintNoise(p.x, p.y, [121, 85, 58], 22);
+                for (let px = 0; px < s; px++) {
+                    const depth = 3 + Math.floor(Math.sin(px * 1.8) * 1.5 + (Math.random() * 1.5));
+                    for (let py = 0; py < depth; py++) {
+                        const delta = (Math.random() - 0.5) * 20;
+                        ctx.fillStyle = `rgb(${Math.round(86+delta)},${Math.round(172+delta)},${Math.round(52+delta)})`;
+                        ctx.fillRect(p.x + px, p.y + py, 1, 1);
+                    }
+                }
+
+                // 2: Dirt (Earthy brown with subtle pebble specks)
+                p = this.getTilePos(2);
+                this.paintNoise(p.x, p.y, [121, 85, 58], 28);
+                ctx.fillStyle = '#5c3e26';
+                for (let i = 0; i < 8; i++) {
+                    ctx.fillRect(p.x + Math.floor(Math.random()*15), p.y + Math.floor(Math.random()*15), 1, 1);
+                }
+
+                // 3: Stone (Smooth slate gray with chiseled flecks)
+                p = this.getTilePos(3);
+                this.paintNoise(p.x, p.y, [125, 125, 125], 24);
+
+                // 4: Cobblestone (Mortar cracks and rounded stones)
+                p = this.getTilePos(4);
+                this.paintNoise(p.x, p.y, [110, 110, 110], 35);
+                ctx.strokeStyle = '#4a4a4a';
+                ctx.strokeRect(p.x + 1.5, p.y + 1.5, 6, 6);
+                ctx.strokeRect(p.x + 8.5, p.y + 1.5, 6, 6);
+                ctx.strokeRect(p.x + 4.5, p.y + 8.5, 7, 6);
+
+                // 5: Oak Log Side (Vertical bark grooves)
+                p = this.getTilePos(5);
+                this.paintNoise(p.x, p.y, [105, 80, 50], 20);
+                for (let px = 0; px < s; px += 3) {
+                    ctx.fillStyle = '#4e341c';
+                    ctx.fillRect(p.x + px, p.y, 1, s);
+                }
+
+                // 6: Oak Log Top (Concentric tree rings)
+                p = this.getTilePos(6);
+                this.paintNoise(p.x, p.y, [180, 150, 100], 18);
+                ctx.strokeStyle = '#8b6942';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(p.x + 3.5, p.y + 3.5, 9, 9);
+                ctx.strokeRect(p.x + 6.5, p.y + 6.5, 3, 3);
+                ctx.strokeStyle = '#4e341c';
+                ctx.strokeRect(p.x + 0.5, p.y + 0.5, 15, 15);
+
+                // 7: Leaves (Dense leafy cluster with cutouts)
+                p = this.getTilePos(7);
+                this.paintNoise(p.x, p.y, [46, 125, 35], 30);
+                for (let i = 0; i < 16; i++) {
+                    ctx.clearRect(p.x + Math.floor(Math.random()*15), p.y + Math.floor(Math.random()*15), 1, 1);
+                }
+
+                // 8: Sand (Warm golden grains)
+                p = this.getTilePos(8);
+                this.paintNoise(p.x, p.y, [218, 204, 148], 20);
+
+                // 9: Glass (Crystal frame with diagonal sheen)
+                p = this.getTilePos(9);
+                ctx.fillStyle = 'rgba(210, 240, 255, 0.25)';
+                ctx.fillRect(p.x, p.y, s, s);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.strokeRect(p.x + 0.5, p.y + 0.5, 15, 15);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+                ctx.fillRect(p.x + 3, p.y + 3, 2, 2);
+                ctx.fillRect(p.x + 4, p.y + 5, 2, 2);
+
+                // 10: Water (Dynamic shimmering caustics)
+                p = this.getTilePos(10);
+                this.paintNoise(p.x, p.y, [40, 110, 220], 35, 0.75);
+
+                // 11: Oak Planks (Horizontal wood boards with nails)
+                p = this.getTilePos(11);
+                this.paintNoise(p.x, p.y, [182, 142, 88], 22);
+                ctx.fillStyle = '#6d4c20';
+                for (let py = 3; py < s; py += 4) {
+                    ctx.fillRect(p.x, p.y + py, s, 1);
+                    ctx.fillStyle = '#3c250d';
+                    ctx.fillRect(p.x + (py % 2 === 0 ? 3 : 11), p.y + py - 2, 1, 1);
+                }
+
+                // 12: Bricks (Terracotta with clean mortar lines)
+                p = this.getTilePos(12);
+                this.paintNoise(p.x, p.y, [155, 68, 54], 25);
+                ctx.fillStyle = '#dcd4c8';
+                for (let py = 3; py < s; py += 4) ctx.fillRect(p.x, p.y + py, s, 1);
+                ctx.fillRect(p.x + 7, p.y, 1, 4);
+                ctx.fillRect(p.x + 3, p.y + 4, 1, 4);
+                ctx.fillRect(p.x + 11, p.y + 4, 1, 4);
+                ctx.fillRect(p.x + 7, p.y + 8, 1, 4);
+
+                // 13: Diamond Ore (Gleaming cyan gems in stone)
+                p = this.getTilePos(13);
+                this.paintNoise(p.x, p.y, [125, 125, 125], 24);
+                ctx.fillStyle = '#22e4d0';
+                [[3,4],[4,4],[4,5],[10,11],[11,11],[11,10],[12,3],[8,8]].forEach(([gx,gy]) => {
+                    ctx.fillRect(p.x + gx, p.y + gy, 2, 2);
+                });
+
+                // 14: Gold Ore (Warm gold flecks)
+                p = this.getTilePos(14);
+                this.paintNoise(p.x, p.y, [125, 125, 125], 24);
+                ctx.fillStyle = '#facc15';
+                [[2,3],[3,3],[9,10],[10,10],[12,4],[5,12]].forEach(([gx,gy]) => {
+                    ctx.fillRect(p.x + gx, p.y + gy, 2, 2);
+                });
+
+                // 15: Iron Ore (Tan/Metallic deposits)
+                p = this.getTilePos(15);
+                this.paintNoise(p.x, p.y, [125, 125, 125], 24);
+                ctx.fillStyle = '#d4a373';
+                [[3,5],[4,5],[10,8],[11,8],[6,11],[12,12]].forEach(([gx,gy]) => {
+                    ctx.fillRect(p.x + gx, p.y + gy, 2, 2);
+                });
+
+                // 16: Coal Ore (Dark carbon specks)
+                p = this.getTilePos(16);
+                this.paintNoise(p.x, p.y, [125, 125, 125], 24);
+                ctx.fillStyle = '#262626';
+                [[3,3],[4,3],[4,4],[9,9],[10,9],[11,4],[5,10]].forEach(([gx,gy]) => {
+                    ctx.fillRect(p.x + gx, p.y + gy, 2, 2);
+                });
+
+                // 17: Bedrock (High-contrast indestructible pattern)
+                p = this.getTilePos(17);
+                this.paintNoise(p.x, p.y, [45, 45, 45], 40);
+
+                // 18: Bookshelf Side (Plank frame with colorful book spines)
+                p = this.getTilePos(18);
+                this.paintNoise(p.x, p.y, [182, 142, 88], 20);
+                const bookCols = ['#991b1b', '#1e40af', '#166534', '#ca8a04', '#701a75'];
+                for (let shelf = 0; shelf < 2; shelf++) {
+                    const sy = shelf === 0 ? 2 : 9;
+                    ctx.fillStyle = '#2b1b0d';
+                    ctx.fillRect(p.x + 1, p.y + sy, 14, 5);
+                    for (let b = 0; b < 6; b++) {
+                        ctx.fillStyle = bookCols[(b + shelf * 2) % bookCols.length];
+                        ctx.fillRect(p.x + 2 + b * 2, p.y + sy, 2, 5);
+                    }
+                }
+
+                // 19: TNT Top (Fuse and dynamite circle)
+                p = this.getTilePos(19);
+                this.paintNoise(p.x, p.y, [185, 28, 28], 20);
+                ctx.fillStyle = '#d4d4d8';
+                ctx.fillRect(p.x + 4, p.y + 4, 8, 8);
+                ctx.fillStyle = '#18181b';
+                ctx.fillRect(p.x + 7, p.y + 7, 2, 2);
+
+                // 20: TNT Side (Red sticks with white TNT banner)
+                p = this.getTilePos(20);
+                this.paintNoise(p.x, p.y, [220, 38, 38], 20);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(p.x, p.y + 5, s, 6);
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 5px sans-serif';
+                ctx.fillText('TNT', p.x + 2, p.y + 10);
+
+                // 21: Glowstone (Golden crystalline clusters)
+                p = this.getTilePos(21);
+                this.paintNoise(p.x, p.y, [234, 179, 8], 30);
+                ctx.fillStyle = '#fef08a';
+                for (let i = 0; i < 12; i++) {
+                    ctx.fillRect(p.x + Math.floor(Math.random()*14), p.y + Math.floor(Math.random()*14), 2, 2);
+                }
+
+                // 22: Red Flower / Poppy (Cross cutout)
+                p = this.getTilePos(22);
+                ctx.clearRect(p.x, p.y, s, s);
+                ctx.fillStyle = '#22c55e';
+                ctx.fillRect(p.x + 7, p.y + 6, 2, 10);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(p.x + 5, p.y + 3, 6, 5);
+                ctx.fillStyle = '#111827';
+                ctx.fillRect(p.x + 7, p.y + 5, 2, 2);
+
+                // 23: Yellow Flower / Dandelion
+                p = this.getTilePos(23);
+                ctx.clearRect(p.x, p.y, s, s);
+                ctx.fillStyle = '#22c55e';
+                ctx.fillRect(p.x + 7, p.y + 6, 2, 10);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(p.x + 5, p.y + 3, 6, 5);
+                ctx.fillStyle = '#ca8a04';
+                ctx.fillRect(p.x + 7, p.y + 5, 2, 2);
+
+                // 24: Tall Grass
+                p = this.getTilePos(24);
+                ctx.clearRect(p.x, p.y, s, s);
+                ctx.fillStyle = '#4ade80';
+                for (let i = 0; i < 5; i++) {
+                    const gx = 3 + i * 2;
+                    const gh = 6 + Math.floor(Math.random() * 8);
+                    ctx.fillRect(p.x + gx, p.y + (16 - gh), 1, gh);
+                }
+
+                // 25: Cactus Side
+                p = this.getTilePos(25);
+                this.paintNoise(p.x, p.y, [22, 101, 52], 20);
+                ctx.fillStyle = '#14532d';
+                ctx.fillRect(p.x + 3, p.y, 1, s);
+                ctx.fillRect(p.x + 8, p.y, 1, s);
+                ctx.fillRect(p.x + 13, p.y, 1, s);
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(p.x + 4, p.y + 3, 1, 1);
+                ctx.fillRect(p.x + 9, p.y + 9, 1, 1);
+
+                // 26: Cactus Top
+                p = this.getTilePos(26);
+                this.paintNoise(p.x, p.y, [22, 101, 52], 20);
+                ctx.fillStyle = '#14532d';
+                ctx.strokeRect(p.x + 2.5, p.y + 2.5, 11, 11);
+
+                // 27: Snow Top
+                p = this.getTilePos(27);
+                this.paintNoise(p.x, p.y, [240, 248, 255], 10);
+
+                // 28: Snow Side
+                p = this.getTilePos(28);
+                this.paintNoise(p.x, p.y, [121, 85, 58], 22);
+                ctx.fillStyle = '#f0f8ff';
+                ctx.fillRect(p.x, p.y, s, 4);
+
+                // 29: Ice
+                p = this.getTilePos(29);
+                this.paintNoise(p.x, p.y, [147, 197, 253], 20, 0.85);
+
+                // 30: Obsidian
+                p = this.getTilePos(30);
+                this.paintNoise(p.x, p.y, [24, 18, 36], 15);
+                ctx.fillStyle = '#581c87';
+                for (let i = 0; i < 6; i++) {
+                    ctx.fillRect(p.x + Math.floor(Math.random()*15), p.y + Math.floor(Math.random()*15), 1, 1);
+                }
+
+                // 31: Crafting Table Top
+                p = this.getTilePos(31);
+                this.paintNoise(p.x, p.y, [182, 142, 88], 20);
+                ctx.strokeStyle = '#573312';
+                ctx.strokeRect(p.x + 1.5, p.y + 1.5, 13, 13);
+                ctx.strokeRect(p.x + 3.5, p.y + 3.5, 9, 9);
+
+                // 32: Crafting Table Side
+                p = this.getTilePos(32);
+                this.paintNoise(p.x, p.y, [182, 142, 88], 20);
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(p.x + 3, p.y + 3, 4, 8); // Saw icon
+                ctx.fillRect(p.x + 9, p.y + 3, 4, 8); // Hammer icon
+
+                // 33: Crafting Table Front
+                p = this.getTilePos(33);
+                this.paintNoise(p.x, p.y, [182, 142, 88], 20);
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(p.x + 2, p.y + 2, 12, 12);
+                ctx.fillStyle = '#d4d4d8';
+                ctx.fillRect(p.x + 4, p.y + 4, 8, 8);
+
+                // 34: Furnace Front
+                p = this.getTilePos(34);
+                this.paintNoise(p.x, p.y, [110, 110, 110], 25);
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(p.x + 3, p.y + 4, 10, 8);
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(p.x + 5, p.y + 7, 6, 4);
+
+                // 35: Torch
+                p = this.getTilePos(35);
+                ctx.clearRect(p.x, p.y, s, s);
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(p.x + 7, p.y + 5, 2, 10);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(p.x + 6, p.y + 2, 4, 4);
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(p.x + 7, p.y + 3, 2, 2);
+
+                // Create Three.js Texture with Nearest-Neighbor filtering
+                this.threeTexture = new THREE.CanvasTexture(this.canvas);
+                this.threeTexture.magFilter = THREE.NearestFilter;
+                this.threeTexture.minFilter = THREE.NearestFilter;
+                this.threeTexture.wrapS = THREE.ClampToEdgeWrapping;
+                this.threeTexture.wrapT = THREE.ClampToEdgeWrapping;
+                this.threeTexture.generateMipmaps = false;
+            }
+
+            getUV(tileIndex) {
+                const col = tileIndex % this.cols;
+                const row = Math.floor(tileIndex / this.cols);
+                const u0 = col / this.cols;
+                const v0 = 1.0 - (row + 1) / this.rows;
+                const u1 = (col + 1) / this.cols;
+                const v1 = 1.0 - row / this.rows;
+                return { u0, v0, u1, v1 };
+            }
+
+            renderItemIconCanvas(tileIndex) {
+                const iconCanvas = document.createElement('canvas');
+                iconCanvas.width = 32;
+                iconCanvas.height = 32;
+                const ictx = iconCanvas.getContext('2d');
+                ictx.imageSmoothingEnabled = false;
+                const p = this.getTilePos(tileIndex);
+                ictx.drawImage(this.canvas, p.x, p.y, this.tileSize, this.tileSize, 0, 0, 32, 32);
+                return iconCanvas;
+            }
+        }
+
+        const atlas = new TextureAtlasGenerator();
+
+        /* ==========================================================================
+           5. PROCEDURAL WEB AUDIO ENGINE (Synthesized Sound FX)
+           ========================================================================== */
+        class WebAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.initialized = false;
+            }
+
+            init() {
+                if (this.initialized) return;
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn('Web Audio API not supported on this browser.');
+                }
+            }
+
+            ensureContext() {
+                if (!this.initialized) this.init();
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playStepSound(type = 'grass') {
+                this.ensureContext();
+                if (!this.ctx || USER_SETTINGS.volume <= 0) return;
+
+                const t = this.ctx.currentTime;
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.12 * USER_SETTINGS.volume, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+                gain.connect(this.ctx.destination);
+
+                // Noise burst generator
+                const bufferSize = this.ctx.sampleRate * 0.1;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                if (type === 'stone') {
+                    filter.type = 'highpass';
+                    filter.frequency.setValueAtTime(900, t);
+                } else if (type === 'wood') {
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(450, t);
+                } else if (type === 'sand') {
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(380, t);
+                } else if (type === 'water') {
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(600, t);
+                } else {
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(550, t);
+                }
+
+                noise.connect(filter);
+                filter.connect(gain);
+                noise.start(t);
+                noise.stop(t + 0.12);
+            }
+
+            playBlockBreak(type = 'stone') {
+                this.ensureContext();
+                if (!this.ctx || USER_SETTINGS.volume <= 0) return;
+
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(140 + Math.random() * 60, t);
+                osc.frequency.exponentialRampToValueAtTime(30, t + 0.18);
+
+                gain.gain.setValueAtTime(0.3 * USER_SETTINGS.volume, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.18);
+
+                // Add debris crunch noise
+                this.playStepSound(type);
+            }
+
+            playBlockPlace() {
+                this.ensureContext();
+                if (!this.ctx || USER_SETTINGS.volume <= 0) return;
+
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(350 + Math.random() * 50, t);
+                osc.frequency.exponentialRampToValueAtTime(120, t + 0.1);
+
+                gain.gain.setValueAtTime(0.25 * USER_SETTINGS.volume, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.1);
+            }
+
+            playWaterSplash() {
+                this.ensureContext();
+                if (!this.ctx || USER_SETTINGS.volume <= 0) return;
+
+                const t = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.35;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(800, t);
+                filter.frequency.exponentialRampToValueAtTime(150, t + 0.35);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.4 * USER_SETTINGS.volume, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                noise.start(t);
+                noise.stop(t + 0.35);
+            }
+        }
+
+        const audio = new WebAudioEngine();
+
+        /* ==========================================================================
+           6. PROCEDURAL WORLD GENERATION & BIOMES
+           ========================================================================== */
+        class BiomeManager {
+            static getBiome(x, z) {
+                const temp = biomeNoise.fBm2D(x * 0.003, z * 0.003, 2);
+                const humid = biomeNoise.fBm2D((x + 500) * 0.003, (z + 500) * 0.003, 2);
+
+                if (temp > 0.35 && humid < -0.1) return 'Desert';
+                if (temp < -0.25) return 'Mountains';
+                if (humid > 0.2) return 'Forest';
+                return 'Plains';
+            }
+
+            static getTerrainHeight(x, z, biome) {
+                let baseHeight = 42;
+                let heightVar = 18;
+
+                if (biome === 'Mountains') {
+                    baseHeight = 52;
+                    heightVar = 40;
+                    const peak = Math.abs(terrainNoise.fBm2D(x * 0.012, z * 0.012, 4)) * heightVar;
+                    return Math.floor(baseHeight + peak);
+                } else if (biome === 'Desert') {
+                    baseHeight = 38;
+                    heightVar = 12;
+                    const dune = terrainNoise.fBm2D(x * 0.008, z * 0.008, 3) * heightVar;
+                    return Math.floor(baseHeight + dune);
+                } else if (biome === 'Forest') {
+                    baseHeight = 44;
+                    heightVar = 14;
+                    const hill = terrainNoise.fBm2D(x * 0.009, z * 0.009, 3) * heightVar;
+                    return Math.floor(baseHeight + hill);
+                } else {
+                    // Plains
+                    baseHeight = 40;
+                    heightVar = 10;
+                    const rolling = terrainNoise.fBm2D(x * 0.006, z * 0.006, 3) * heightVar;
+                    return Math.floor(baseHeight + rolling);
+                }
+            }
+        }
+
+        /* ==========================================================================
+           7. CHUNK DATA STRUCTURE & VERTEX AMBIENT OCCLUSION MESHING
+           ========================================================================== */
+        class Chunk {
+            constructor(cx, cz, world) {
+                this.cx = cx;
+                this.cz = cz;
+                this.world = world;
+                this.voxels = new Uint8Array(CONFIG.CHUNK_SIZE_X * CONFIG.CHUNK_SIZE_Y * CONFIG.CHUNK_SIZE_Z);
+                this.mesh = null;
+                this.waterMesh = null;
+                this.isDirty = true;
+                this.generated = false;
+            }
+
+            getIndex(lx, ly, lz) {
+                if (lx < 0 || lx >= CONFIG.CHUNK_SIZE_X || ly < 0 || ly >= CONFIG.CHUNK_SIZE_Y || lz < 0 || lz >= CONFIG.CHUNK_SIZE_Z) {
+                    return -1;
+                }
+                return ly + lx * CONFIG.CHUNK_SIZE_Y + lz * CONFIG.CHUNK_SIZE_Y * CONFIG.CHUNK_SIZE_X;
+            }
+
+            getBlock(lx, ly, lz) {
+                if (ly < 0 || ly >= CONFIG.CHUNK_SIZE_Y) return BLOCKS.AIR;
+                if (lx < 0 || lx >= CONFIG.CHUNK_SIZE_X || lz < 0 || lz >= CONFIG.CHUNK_SIZE_Z) {
+                    // Query neighbor chunk
+                    const wx = this.cx * CONFIG.CHUNK_SIZE_X + lx;
+                    const wz = this.cz * CONFIG.CHUNK_SIZE_Z + lz;
+                    return this.world.getBlock(wx, ly, wz);
+                }
+                const idx = this.getIndex(lx, ly, lz);
+                return idx !== -1 ? this.voxels[idx] : BLOCKS.AIR;
+            }
+
+            setBlock(lx, ly, lz, blockId) {
+                const idx = this.getIndex(lx, ly, lz);
+                if (idx !== -1) {
+                    this.voxels[idx] = blockId;
+                    this.isDirty = true;
+                }
+            }
+
+            generateTerrain() {
+                const wx0 = this.cx * CONFIG.CHUNK_SIZE_X;
+                const wz0 = this.cz * CONFIG.CHUNK_SIZE_Z;
+
+                for (let lx = 0; lx < CONFIG.CHUNK_SIZE_X; lx++) {
+                    const wx = wx0 + lx;
+                    for (let lz = 0; lz < CONFIG.CHUNK_SIZE_Z; lz++) {
+                        const wz = wz0 + lz;
+                        const biome = BiomeManager.getBiome(wx, wz);
+                        const surfaceHeight = BiomeManager.getTerrainHeight(wx, wz, biome);
+
+                        for (let ly = 0; ly < CONFIG.CHUNK_SIZE_Y; ly++) {
+                            // Bedrock floor
+                            if (ly === 0) {
+                                this.setBlock(lx, ly, lz, BLOCKS.BEDROCK);
+                                continue;
+                            }
+
+                            // 3D Cave carving using 3D noise
+                            let isCave = false;
+                            if (ly > 1 && ly < surfaceHeight - 3) {
+                                const c3 = caveNoise.fBm3D(wx * 0.025, ly * 0.04, wz * 0.025, 2);
+                                if (c3 > 0.42) {
+                                    isCave = true;
+                                }
+                            }
+
+                            if (isCave) {
+                                this.setBlock(lx, ly, lz, BLOCKS.AIR);
+                                continue;
+                            }
+
+                            if (ly < surfaceHeight) {
+                                if (ly === surfaceHeight - 1) {
+                                    // Top surface layer
+                                    if (biome === 'Desert') {
+                                        this.setBlock(lx, ly, lz, BLOCKS.SAND);
+                                    } else if (biome === 'Mountains' && ly > 70) {
+                                        this.setBlock(lx, ly, lz, BLOCKS.SNOW);
+                                    } else if (surfaceHeight <= CONFIG.WATER_LEVEL + 1) {
+                                        this.setBlock(lx, ly, lz, BLOCKS.SAND);
+                                    } else {
+                                        this.setBlock(lx, ly, lz, BLOCKS.GRASS);
+                                    }
+                                } else if (ly >= surfaceHeight - 4) {
+                                    // Sub-surface dirt / sandstone
+                                    this.setBlock(lx, ly, lz, biome === 'Desert' ? BLOCKS.SAND : BLOCKS.DIRT);
+                                } else {
+                                    // Deep stone layer with ore veins
+                                    let block = BLOCKS.STONE;
+                                    const oreSeed = Math.random();
+                                    if (ly < 16 && oreSeed < 0.015) block = BLOCKS.DIAMOND_ORE;
+                                    else if (ly < 32 && oreSeed < 0.025) block = BLOCKS.GOLD_ORE;
+                                    else if (ly < 60 && oreSeed < 0.05) block = BLOCKS.IRON_ORE;
+                                    else if (ly < 90 && oreSeed < 0.08) block = BLOCKS.COAL_ORE;
+                                    this.setBlock(lx, ly, lz, block);
+                                }
+                            } else if (ly <= CONFIG.WATER_LEVEL) {
+                                // Ocean / Water body
+                                this.setBlock(lx, ly, lz, BLOCKS.WATER);
+                            }
+                        }
+
+                        // Surface decorations: Trees, Cacti, Flowers
+                        if (surfaceHeight > CONFIG.WATER_LEVEL) {
+                            const topBlock = this.getBlock(lx, surfaceHeight - 1, lz);
+                            const rng = Math.random();
+
+                            if (topBlock === BLOCKS.GRASS) {
+                                if (biome === 'Forest' && rng < 0.08) {
+                                    this.world.treeQueue.push({ wx, y: surfaceHeight, wz });
+                                } else if (biome === 'Plains' && rng < 0.015) {
+                                    this.world.treeQueue.push({ wx, y: surfaceHeight, wz });
+                                } else if (rng < 0.06) {
+                                    this.setBlock(lx, surfaceHeight, lz, rng < 0.02 ? BLOCKS.RED_FLOWER : (rng < 0.04 ? BLOCKS.YELLOW_FLOWER : BLOCKS.TALL_GRASS));
+                                }
+                            } else if (topBlock === BLOCKS.SAND && biome === 'Desert') {
+                                if (rng < 0.018) {
+                                    const cactusHeight = 2 + Math.floor(Math.random() * 2);
+                                    for (let cy = 0; cy < cactusHeight; cy++) {
+                                        this.setBlock(lx, surfaceHeight + cy, lz, BLOCKS.CACTUS);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                this.generated = true;
+            }
+
+            /**
+             * 4-Corner Vertex Ambient Occlusion (AO) Algorithm
+             * Calculates natural corner shading (0 to 3 occlusion level)
+             */
+            vertexAO(side1, side2, corner) {
+                const s1 = side1 ? 1 : 0;
+                const s2 = side2 ? 1 : 0;
+                const c = corner ? 1 : 0;
+                if (s1 && s2) return 0; // Deep corner
+                return 3 - (s1 + s2 + c);
+            }
+
+            getAOIntensity(aoLevel) {
+                // Map AO level 0..3 to light multipliers
+                const table = [0.45, 0.65, 0.82, 1.0];
+                return table[aoLevel];
+            }
+
+            buildMesh() {
+                const opaquePositions = [];
+                const opaqueNormals = [];
+                const opaqueUVs = [];
+                const opaqueColors = [];
+
+                const waterPositions = [];
+                const waterNormals = [];
+                const waterUVs = [];
+                const waterColors = [];
+
+                const wx0 = this.cx * CONFIG.CHUNK_SIZE_X;
+                const wz0 = this.cz * CONFIG.CHUNK_SIZE_Z;
+
+                // Face orientation definitions: [dirX, dirY, dirZ, normal, faceIndex]
+                const FACES = [
+                    { dir: [ 0,  1,  0], norm: [ 0,  1,  0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], type: 'top' },
+                    { dir: [ 0, -1,  0], norm: [ 0, -1,  0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], type: 'bottom' },
+                    { dir: [ 0,  0,  1], norm: [ 0,  0,  1], corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], type: 'side' },
+                    { dir: [ 0,  0, -1], norm: [ 0,  0, -1], corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], type: 'side' },
+                    { dir: [ 1,  0,  0], norm: [ 1,  0,  0], corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], type: 'side' },
+                    { dir: [-1,  0,  0], norm: [-1,  0,  0], corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], type: 'side' }
+                ];
+
+                for (let lx = 0; lx < CONFIG.CHUNK_SIZE_X; lx++) {
+                    const wx = wx0 + lx;
+                    for (let ly = 0; ly < CONFIG.CHUNK_SIZE_Y; ly++) {
+                        for (let lz = 0; lz < CONFIG.CHUNK_SIZE_Z; lz++) {
+                            const wz = wz0 + lz;
+                            const blockId = this.getBlock(lx, ly, lz);
+                            if (blockId === BLOCKS.AIR) continue;
+
+                            const def = BLOCK_DEFS[blockId];
+                            if (!def) continue;
+
+                            // Plants & Flowers (Diagonal cross billboard meshes)
+                            if (def.plant || def.torch) {
+                                const texIdx = def.textures.all;
+                                const uv = atlas.getUV(texIdx);
+
+                                // Cross quad 1
+                                const c1 = [
+                                    [0.1, 0, 0.1], [0.9, 0, 0.9], [0.9, 1, 0.9], [0.1, 1, 0.1]
+                                ];
+                                // Cross quad 2
+                                const c2 = [
+                                    [0.1, 0, 0.9], [0.9, 0, 0.1], [0.9, 1, 0.1], [0.1, 1, 0.9]
+                                ];
+
+                                [c1, c2].forEach(corners => {
+                                    // Add double-sided quad
+                                    for (let tri of [[0,1,2],[0,2,3],[2,1,0],[3,2,0]]) {
+                                        for (let vi of tri) {
+                                            const corner = corners[vi];
+                                            opaquePositions.push(wx + corner[0], ly + corner[1], wz + corner[2]);
+                                            opaqueNormals.push(0, 1, 0);
+                                            const u = (vi === 1 || vi === 2) ? uv.u1 : uv.u0;
+                                            const v = (vi === 2 || vi === 3) ? uv.v1 : uv.v0;
+                                            opaqueUVs.push(u, v);
+                                            opaqueColors.push(1, 1, 1);
+                                        }
+                                    }
+                                });
+                                continue;
+                            }
+
+                            // Standard 6-Face Voxel Cube Meshing with Face Culling
+                            for (let f = 0; f < FACES.length; f++) {
+                                const face = FACES[f];
+                                const neighborBlock = this.getBlock(lx + face.dir[0], ly + face.dir[1], lz + face.dir[2]);
+                                const nDef = BLOCK_DEFS[neighborBlock] || BLOCK_DEFS[BLOCKS.AIR];
+
+                                // Face Culling Rule: Render face only if neighbor is air, transparent, or water (unless current is water and neighbor is water)
+                                let shouldRender = false;
+                                if (blockId === BLOCKS.WATER) {
+                                    shouldRender = (neighborBlock === BLOCKS.AIR);
+                                } else {
+                                    shouldRender = nDef.transparent || !nDef.solid || (nDef.fluid && blockId !== BLOCKS.WATER);
+                                }
+
+                                if (!shouldRender) continue;
+
+                                // Texture mapping per face
+                                let texIdx = 0;
+                                if (def.textures) {
+                                    if (face.type === 'top') texIdx = def.textures.top !== undefined ? def.textures.top : (def.textures.all || 0);
+                                    else if (face.type === 'bottom') texIdx = def.textures.bottom !== undefined ? def.textures.bottom : (def.textures.all || 0);
+                                    else texIdx = def.textures.side !== undefined ? def.textures.side : (def.textures.all || 0);
+                                }
+                                const uv = atlas.getUV(texIdx);
+
+                                // Compute AO for each corner of this face
+                                const aoVals = [3, 3, 3, 3];
+                                if (def.solid && blockId !== BLOCKS.WATER) {
+                                    for (let ci = 0; ci < 4; ci++) {
+                                        const c = face.corners[ci];
+                                        const dx = c[0] === 0 ? -1 : 1;
+                                        const dy = c[1] === 0 ? -1 : 1;
+                                        const dz = c[2] === 0 ? -1 : 1;
+
+                                        let side1 = false, side2 = false, corner = false;
+                                        if (face.dir[1] !== 0) { // Top/Bottom face
+                                            side1 = BLOCK_DEFS[this.getBlock(lx + dx, ly + face.dir[1], lz)]?.solid;
+                                            side2 = BLOCK_DEFS[this.getBlock(lx, ly + face.dir[1], lz + dz)]?.solid;
+                                            corner = BLOCK_DEFS[this.getBlock(lx + dx, ly + face.dir[1], lz + dz)]?.solid;
+                                        } else if (face.dir[0] !== 0) { // X face
+                                            side1 = BLOCK_DEFS[this.getBlock(lx + face.dir[0], ly + dy, lz)]?.solid;
+                                            side2 = BLOCK_DEFS[this.getBlock(lx + face.dir[0], ly, lz + dz)]?.solid;
+                                            corner = BLOCK_DEFS[this.getBlock(lx + face.dir[0], ly + dy, lz + dz)]?.solid;
+                                        } else { // Z face
+                                            side1 = BLOCK_DEFS[this.getBlock(lx + dx, ly, lz + face.dir[2])]?.solid;
+                                            side2 = BLOCK_DEFS[this.getBlock(lx, ly + dy, lz + face.dir[2])]?.solid;
+                                            corner = BLOCK_DEFS[this.getBlock(lx + dx, ly + dy, lz + face.dir[2])]?.solid;
+                                        }
+                                        aoVals[ci] = this.vertexAO(side1, side2, corner);
+                                    }
+                                }
+
+                                const targetPos = (blockId === BLOCKS.WATER) ? waterPositions : opaquePositions;
+                                const targetNorm = (blockId === BLOCKS.WATER) ? waterNormals : opaqueNormals;
+                                const targetUV = (blockId === BLOCKS.WATER) ? waterUVs : opaqueUVs;
+                                const targetCol = (blockId === BLOCKS.WATER) ? waterColors : opaqueColors;
+
+                                // Quad triangulation with AO anisotropy fix
+                                let triIndices = [0, 1, 2, 0, 2, 3];
+                                if (aoVals[0] + aoVals[2] > aoVals[1] + aoVals[3]) {
+                                    triIndices = [1, 2, 3, 1, 3, 0];
+                                }
+
+                                const corners = face.corners;
+                                for (let vi of triIndices) {
+                                    const corner = corners[vi];
+                                    targetPos.push(wx + corner[0], ly + (blockId === BLOCKS.WATER ? corner[1] * 0.9 : corner[1]), wz + corner[2]);
+                                    targetNorm.push(face.norm[0], face.norm[1], face.norm[2]);
+
+                                    const u = (vi === 1 || vi === 2) ? uv.u1 : uv.u0;
+                                    const v = (vi === 2 || vi === 3) ? uv.v1 : uv.v0;
+                                    targetUV.push(u, v);
+
+                                    const aoLight = this.getAOIntensity(aoVals[vi]);
+                                    targetCol.push(aoLight, aoLight, aoLight);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Cleanup previous meshes
+                if (this.mesh) {
+                    this.world.scene.remove(this.mesh);
+                    this.mesh.geometry.dispose();
+                    this.mesh = null;
+                }
+                if (this.waterMesh) {
+                    this.world.scene.remove(this.waterMesh);
+                    this.waterMesh.geometry.dispose();
+                    this.waterMesh = null;
+                }
+
+                // Build Opaque & Cutout Mesh
+                if (opaquePositions.length > 0) {
+                    const geo = new THREE.BufferGeometry();
+                    geo.setAttribute('position', new THREE.Float32BufferAttribute(opaquePositions, 3));
+                    geo.setAttribute('normal', new THREE.Float32BufferAttribute(opaqueNormals, 3));
+                    geo.setAttribute('uv', new THREE.Float32BufferAttribute(opaqueUVs, 2));
+                    geo.setAttribute('color', new THREE.Float32BufferAttribute(opaqueColors, 3));
+
+                    this.mesh = new THREE.Mesh(geo, this.world.opaqueMaterial);
+                    this.mesh.castShadow = USER_SETTINGS.shadows;
+                    this.mesh.receiveShadow = USER_SETTINGS.shadows;
+                    this.world.scene.add(this.mesh);
+                }
+
+                // Build Water Mesh
+                if (waterPositions.length > 0) {
+                    const waterGeo = new THREE.BufferGeometry();
+                    waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
+                    waterGeo.setAttribute('normal', new THREE.Float32BufferAttribute(waterNormals, 3));
+                    waterGeo.setAttribute('uv', new THREE.Float32BufferAttribute(waterUVs, 2));
+                    waterGeo.setAttribute('color', new THREE.Float32BufferAttribute(waterColors, 3));
+
+                    this.waterMesh = new THREE.Mesh(waterGeo, this.world.waterMaterial);
+                    this.world.scene.add(this.waterMesh);
+                }
+
+                this.isDirty = false;
+            }
+
+            dispose() {
+                if (this.mesh) {
+                    this.world.scene.remove(this.mesh);
+                    this.mesh.geometry.dispose();
+                    this.mesh = null;
+                }
+                if (this.waterMesh) {
+                    this.world.scene.remove(this.waterMesh);
+                    this.waterMesh.geometry.dispose();
+                    this.waterMesh = null;
+                }
+            }
+        }
+
+        /* ==========================================================================
+           8. WORLD MANAGER & CHUNK STREAMING
+           ========================================================================== */
+        class World {
+            constructor(scene) {
+                this.scene = scene;
+                this.chunks = new Map();
+                this.treeQueue = [];
+                this.modifiedBlocks = new Map();
+
+                // Material for solid blocks and cutouts
+                this.opaqueMaterial = new THREE.MeshLambertMaterial({
+                    map: atlas.threeTexture,
+                    vertexColors: true,
+                    alphaTest: 0.15,
+                    transparent: false,
+                    side: THREE.FrontSide
+                });
+
+                // Material for translucent animated water
+                this.waterMaterial = new THREE.MeshLambertMaterial({
+                    map: atlas.threeTexture,
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.72,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                });
+
+                this.loadSavedWorld();
+            }
+
+            getChunkKey(cx, cz) {
+                return `${cx},${cz}`;
+            }
+
+            getChunk(cx, cz) {
+                return this.chunks.get(this.getChunkKey(cx, cz));
+            }
+
+            getBlock(wx, wy, wz) {
+                if (wy < 0 || wy >= CONFIG.CHUNK_SIZE_Y) return BLOCKS.AIR;
+
+                // Check modified blocks cache first
+                const key = `${wx},${wy},${wz}`;
+                if (this.modifiedBlocks.has(key)) {
+                    return this.modifiedBlocks.get(key);
+                }
+
+                const cx = Math.floor(wx / CONFIG.CHUNK_SIZE_X);
+                const cz = Math.floor(wz / CONFIG.CHUNK_SIZE_Z);
+                const chunk = this.getChunk(cx, cz);
+                if (!chunk) return BLOCKS.AIR;
+
+                const lx = ((wx % CONFIG.CHUNK_SIZE_X) + CONFIG.CHUNK_SIZE_X) % CONFIG.CHUNK_SIZE_X;
+                const lz = ((wz % CONFIG.CHUNK_SIZE_Z) + CONFIG.CHUNK_SIZE_Z) % CONFIG.CHUNK_SIZE_Z;
+                return chunk.getBlock(lx, wy, lz);
+            }
+
+            setBlock(wx, wy, wz, blockId, persist = true) {
+                if (wy < 0 || wy >= CONFIG.CHUNK_SIZE_Y) return;
+
+                const cx = Math.floor(wx / CONFIG.CHUNK_SIZE_X);
+                const cz = Math.floor(wz / CONFIG.CHUNK_SIZE_Z);
+                const lx = ((wx % CONFIG.CHUNK_SIZE_X) + CONFIG.CHUNK_SIZE_X) % CONFIG.CHUNK_SIZE_X;
+                const lz = ((wz % CONFIG.CHUNK_SIZE_Z) + CONFIG.CHUNK_SIZE_Z) % CONFIG.CHUNK_SIZE_Z;
+
+                if (persist) {
+                    this.modifiedBlocks.set(`${wx},${wy},${wz}`, blockId);
+                }
+
+                const chunk = this.getChunk(cx, cz);
+                if (chunk) {
+                    chunk.setBlock(lx, wy, lz, blockId);
+                    chunk.buildMesh();
+
+                    // Update boundary neighbor chunks if block is on border
+                    if (lx === 0) this.getChunk(cx - 1, cz)?.buildMesh();
+                    if (lx === CONFIG.CHUNK_SIZE_X - 1) this.getChunk(cx + 1, cz)?.buildMesh();
+                    if (lz === 0) this.getChunk(cx, cz - 1)?.buildMesh();
+                    if (lz === CONFIG.CHUNK_SIZE_Z - 1) this.getChunk(cx, cz + 1)?.buildMesh();
+                }
+            }
+
+            spawnTree(wx, wy, wz) {
+                const trunkHeight = 4 + Math.floor(Math.random() * 3);
+                // Trunk
+                for (let y = 0; y < trunkHeight; y++) {
+                    this.setBlock(wx, wy + y, wz, BLOCKS.WOOD, false);
+                }
+                // Leaf canopy
+                const leafRadius = 2;
+                for (let ox = -leafRadius; ox <= leafRadius; ox++) {
+                    for (let oz = -leafRadius; oz <= leafRadius; oz++) {
+                        for (let oy = trunkHeight - 2; oy <= trunkHeight + 1; oy++) {
+                            if (Math.abs(ox) === leafRadius && Math.abs(oz) === leafRadius && oy === trunkHeight + 1) continue;
+                            if (this.getBlock(wx + ox, wy + oy, wz + oz) === BLOCKS.AIR) {
+                                this.setBlock(wx + ox, wy + oy, wz + oz, BLOCKS.LEAVES, false);
+                            }
+                        }
+                    }
+                }
+            }
+
+            update(playerPos) {
+                const centerCX = Math.floor(playerPos.x / CONFIG.CHUNK_SIZE_X);
+                const centerCZ = Math.floor(playerPos.z / CONFIG.CHUNK_SIZE_Z);
+                const r = USER_SETTINGS.renderDistance;
+
+                // Load chunks in view distance
+                const chunksToMesh = [];
+                for (let dx = -r; dx <= r; dx++) {
+                    for (let dz = -r; dz <= r; dz++) {
+                        if (dx * dx + dz * dz > (r + 0.5) * (r + 0.5)) continue;
+                        const cx = centerCX + dx;
+                        const cz = centerCZ + dz;
+                        const key = this.getChunkKey(cx, cz);
+
+                        if (!this.chunks.has(key)) {
+                            const chunk = new Chunk(cx, cz, this);
+                            chunk.generateTerrain();
+                            this.chunks.set(key, chunk);
+                            chunksToMesh.push(chunk);
+                        }
+                    }
+                }
+
+                // Process pending tree generation
+                if (this.treeQueue.length > 0) {
+                    while (this.treeQueue.length > 0) {
+                        const t = this.treeQueue.pop();
+                        this.spawnTree(t.wx, t.y, t.wz);
+                    }
+                }
+
+                // Apply saved modified blocks to newly generated chunks
+                this.modifiedBlocks.forEach((blockId, key) => {
+                    const [wx, wy, wz] = key.split(',').map(Number);
+                    const cx = Math.floor(wx / CONFIG.CHUNK_SIZE_X);
+                    const cz = Math.floor(wz / CONFIG.CHUNK_SIZE_Z);
+                    const chunk = this.getChunk(cx, cz);
+                    if (chunk) {
+                        const lx = ((wx % CONFIG.CHUNK_SIZE_X) + CONFIG.CHUNK_SIZE_X) % CONFIG.CHUNK_SIZE_X;
+                        const lz = ((wz % CONFIG.CHUNK_SIZE_Z) + CONFIG.CHUNK_SIZE_Z) % CONFIG.CHUNK_SIZE_Z;
+                        chunk.setBlock(lx, wy, lz, blockId);
+                    }
+                });
+
+                // Mesh loaded chunks
+                chunksToMesh.forEach(chunk => chunk.buildMesh());
+
+                // Unload distant chunks to preserve strict 60+ FPS
+                const unloadDistSq = (r + 2) * (r + 2);
+                for (let [key, chunk] of this.chunks.entries()) {
+                    const dx = chunk.cx - centerCX;
+                    const dz = chunk.cz - centerCZ;
+                    if (dx * dx + dz * dz > unloadDistSq) {
+                        chunk.dispose();
+                        this.chunks.delete(key);
+                    }
+                }
+            }
+
+            saveWorld() {
+                try {
+                    const data = {
+                        seed: CONFIG.SEED,
+                        modified: Array.from(this.modifiedBlocks.entries())
+                    };
+                    localStorage.setItem('voxelcraft_saved_world', JSON.stringify(data));
+                    showToast('World Saved Successfully!');
+                } catch (e) {
+                    console.error('Failed to save world to localStorage', e);
+                }
+            }
+
+            loadSavedWorld() {
+                try {
+                    const raw = localStorage.getItem('voxelcraft_saved_world');
+                    if (raw) {
+                        const data = JSON.parse(raw);
+                        if (data.seed) CONFIG.SEED = data.seed;
+                        if (data.modified) {
+                            this.modifiedBlocks = new Map(data.modified);
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Could not load saved world', e);
+                }
+            }
+
+            resetWorld() {
+                localStorage.removeItem('voxelcraft_saved_world');
+                window.location.reload();
+            }
+        }
+
+        /* ==========================================================================
+           9. VOXEL RAYCASTER & SELECTION OUTLINE (Amanatides & Woo DDA)
+           ========================================================================== */
+        class VoxelRaycaster {
+            constructor(world, camera, scene) {
+                this.world = world;
+                this.camera = camera;
+                this.scene = scene;
+                this.target = null; // { wx, wy, wz, normal: [nx,ny,nz], blockId }
+
+                // Wireframe block outline box
+                const boxGeo = new THREE.BoxGeometry(1.002, 1.002, 1.002);
+                const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+                this.outlineMesh = new THREE.LineSegments(
+                    edgeGeo,
+                    new THREE.LineBasicMaterial({ color: 0x111111, linewidth: 2, depthTest: true })
+                );
+                this.outlineMesh.visible = false;
+                this.scene.add(this.outlineMesh);
+            }
+
+            update() {
+                const origin = this.camera.position;
+                const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+
+                let x = Math.floor(origin.x);
+                let y = Math.floor(origin.y);
+                let z = Math.floor(origin.z);
+
+                const stepX = Math.sign(dir.x);
+                const stepY = Math.sign(dir.y);
+                const stepZ = Math.sign(dir.z);
+
+                const tDeltaX = stepX !== 0 ? Math.abs(1 / dir.x) : Infinity;
+                const tDeltaY = stepY !== 0 ? Math.abs(1 / dir.y) : Infinity;
+                const tDeltaZ = stepZ !== 0 ? Math.abs(1 / dir.z) : Infinity;
+
+                let tMaxX = stepX > 0 ? (x + 1 - origin.x) * tDeltaX : (origin.x - x) * tDeltaX;
+                let tMaxY = stepY > 0 ? (y + 1 - origin.y) * tDeltaY : (origin.y - y) * tDeltaY;
+                let tMaxZ = stepZ > 0 ? (z + 1 - origin.z) * tDeltaZ : (origin.z - z) * tDeltaZ;
+
+                let normal = [0, 0, 0];
+                let dist = 0;
+                let hit = false;
+
+                while (dist < CONFIG.REACH_DISTANCE) {
+                    const blockId = this.world.getBlock(x, y, z);
+                    const def = BLOCK_DEFS[blockId];
+
+                    if (def && def.solid && blockId !== BLOCKS.AIR && blockId !== BLOCKS.WATER) {
+                        this.target = { wx: x, wy: y, wz: z, normal, blockId };
+                        hit = true;
+                        break;
+                    }
+
+                    if (tMaxX < tMaxY) {
+                        if (tMaxX < tMaxZ) {
+                            dist = tMaxX;
+                            tMaxX += tDeltaX;
+                            x += stepX;
+                            normal = [-stepX, 0, 0];
+                        } else {
+                            dist = tMaxZ;
+                            tMaxZ += tDeltaZ;
+                            z += stepZ;
+                            normal = [0, 0, -stepZ];
+                        }
+                    } else {
+                        if (tMaxY < tMaxZ) {
+                            dist = tMaxY;
+                            tMaxY += tDeltaY;
+                            y += stepY;
+                            normal = [0, -stepY, 0];
+                        } else {
+                            dist = tMaxZ;
+                            tMaxZ += tDeltaZ;
+                            z += stepZ;
+                            normal = [0, 0, -stepZ];
+                        }
+                    }
+                }
+
+                if (hit && this.target) {
+                    this.outlineMesh.position.set(this.target.wx + 0.5, this.target.wy + 0.5, this.target.wz + 0.5);
+                    this.outlineMesh.visible = true;
+                } else {
+                    this.target = null;
+                    this.outlineMesh.visible = false;
+                }
+            }
+        }
+
+        /* ==========================================================================
+           10. PARTICLE SYSTEM & 3D DEBRIS PHYSICS
+           ========================================================================== */
+        class ParticleEngine {
+            constructor(scene) {
+                this.scene = scene;
+                this.particles = [];
+                this.particleGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+                this.material = new THREE.MeshLambertMaterial({
+                    map: atlas.threeTexture,
+                    transparent: true,
+                    opacity: 0.95
+                });
+            }
+
+            emitBlockBreakDebris(wx, wy, wz, blockId) {
+                const count = 16;
+                const def = BLOCK_DEFS[blockId] || BLOCK_DEFS[BLOCKS.STONE];
+                const texIdx = def.textures ? (def.textures.all || def.textures.side || 0) : 0;
+                const uv = atlas.getUV(texIdx);
+
+                for (let i = 0; i < count; i++) {
+                    const pMesh = new THREE.Mesh(this.particleGeo, this.material);
+                    pMesh.position.set(
+                        wx + 0.2 + Math.random() * 0.6,
+                        wy + 0.2 + Math.random() * 0.6,
+                        wz + 0.2 + Math.random() * 0.6
+                    );
+                    this.scene.add(pMesh);
+
+                    const vx = (Math.random() - 0.5) * 4.0;
+                    const vy = 2.5 + Math.random() * 3.5;
+                    const vz = (Math.random() - 0.5) * 4.0;
+
+                    this.particles.push({
+                        mesh: pMesh,
+                        vel: new THREE.Vector3(vx, vy, vz),
+                        life: 1.0,
+                        decay: 1.2 + Math.random() * 0.8
+                    });
+                }
+            }
+
+            update(dt) {
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.life -= p.decay * dt;
+
+                    if (p.life <= 0) {
+                        this.scene.remove(p.mesh);
+                        p.mesh.geometry.dispose();
+                        this.particles.splice(i, 1);
+                        continue;
+                    }
+
+                    p.vel.y -= CONFIG.GRAVITY * 0.8 * dt;
+                    p.mesh.position.addScaledVector(p.vel, dt);
+                    p.mesh.rotation.x += 4 * dt;
+                    p.mesh.rotation.y += 3 * dt;
+                    p.mesh.scale.setScalar(p.life);
+                }
+            }
+        }
+
+        /* ==========================================================================
+           11. PLAYER CONTROLLER & CUSTOM AABB VOXEL PHYSICS
+           ========================================================================== */
+        class PlayerController {
+            constructor(camera, world, particleEngine, scene) {
+                this.camera = camera;
+                this.world = world;
+                this.particles = particleEngine;
+                this.scene = scene;
+
+                this.position = new THREE.Vector3(8, 64, 8);
+                this.velocity = new THREE.Vector3();
+                this.yaw = 0;
+                this.pitch = 0;
+
+                this.onGround = false;
+                this.inWater = false;
+                this.isSprinting = false;
+                this.isSneaking = false;
+                this.isFlying = false;
+
+                this.health = 20;
+                this.oxygen = 10;
+                this.stepTimer = 0;
+                this.bobTimer = 0;
+
+                // Keys state
+                this.keys = {};
+
+                // 3D Viewmodel Hand / Held Item
+                this.initViewModel();
+
+                // Find initial safe ground spawn
+                this.findSafeSpawn();
+            }
+
+            initViewModel() {
+                this.handContainer = new THREE.Group();
+                this.camera.add(this.handContainer);
+                this.scene.add(this.camera);
+
+                // Held mini block
+                const itemGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+                this.heldItemMesh = new THREE.Mesh(itemGeo, this.world.opaqueMaterial);
+                this.heldItemMesh.position.set(0.42, -0.36, -0.6);
+                this.heldItemMesh.rotation.set(0.2, -0.4, 0.1);
+                this.handContainer.add(this.heldItemMesh);
+
+                this.swingProgress = 0;
+                this.isSwinging = false;
+            }
+
+            findSafeSpawn() {
+                const sx = 8.5;
+                const sz = 8.5;
+                const biome = BiomeManager.getBiome(Math.floor(sx), Math.floor(sz));
+                const surfaceY = BiomeManager.getTerrainHeight(Math.floor(sx), Math.floor(sz), biome);
+                this.position.set(sx, Math.max(surfaceY + 2.5, CONFIG.WATER_LEVEL + 2.5), sz);
+                this.velocity.set(0, 0, 0);
+            }
+
+            triggerSwing() {
+                this.isSwinging = true;
+                this.swingProgress = 0;
+            }
+
+            getAABB(pos = this.position) {
+                const hw = CONFIG.PLAYER_WIDTH / 2;
+                return {
+                    minX: pos.x - hw,
+                    maxX: pos.x + hw,
+                    minY: pos.y,
+                    maxY: pos.y + CONFIG.PLAYER_HEIGHT,
+                    minZ: pos.z - hw,
+                    maxZ: pos.z + hw
+                };
+            }
+
+            /**
+             * Voxel Continuous AABB Collision Detection & Resolution
+             * Resolves X, Y, and Z axis collisions independently for smooth wall-sliding.
+             */
+            resolveCollisions(dt) {
+                if (this.isFlying) {
+                    this.position.addScaledVector(this.velocity, dt);
+                    return;
+                }
+
+                // --- Y-AXIS (Vertical & Ground Check) ---
+                this.position.y += this.velocity.y * dt;
+                let aabb = this.getAABB();
+                this.onGround = false;
+
+                let minX = Math.floor(aabb.minX);
+                let maxX = Math.floor(aabb.maxX);
+                let minY = Math.floor(aabb.minY);
+                let maxY = Math.floor(aabb.maxY);
+                let minZ = Math.floor(aabb.minZ);
+                let maxZ = Math.floor(aabb.maxZ);
+
+                for (let x = minX; x <= maxX; x++) {
+                    for (let z = minZ; z <= maxZ; z++) {
+                        for (let y = minY; y <= maxY; y++) {
+                            const block = this.world.getBlock(x, y, z);
+                            const def = BLOCK_DEFS[block];
+                            if (def && def.solid) {
+                                if (this.velocity.y < 0) { // Landing on ground
+                                    this.position.y = y + 1.0;
+                                    this.velocity.y = 0;
+                                    this.onGround = true;
+                                } else if (this.velocity.y > 0) { // Head hitting ceiling
+                                    this.position.y = y - CONFIG.PLAYER_HEIGHT;
+                                    this.velocity.y = 0;
+                                }
+                                aabb = this.getAABB();
+                            }
+                        }
+                    }
+                }
+
+                // --- X-AXIS (Horizontal Wall Sliding) ---
+                this.position.x += this.velocity.x * dt;
+                aabb = this.getAABB();
+                minX = Math.floor(aabb.minX);
+                maxX = Math.floor(aabb.maxX);
+                minY = Math.floor(aabb.minY);
+                maxY = Math.floor(aabb.maxY);
+                minZ = Math.floor(aabb.minZ);
+                maxZ = Math.floor(aabb.maxZ);
+
+                for (let x = minX; x <= maxX; x++) {
+                    for (let y = minY; y <= maxY; y++) {
+                        for (let z = minZ; z <= maxZ; z++) {
+                            const block = this.world.getBlock(x, y, z);
+                            const def = BLOCK_DEFS[block];
+                            if (def && def.solid) {
+                                // Auto-Step Climb (0.5 - 1.0 block height step assist)
+                                if (this.onGround && (y + 1.0 - this.position.y) <= 0.6) {
+                                    this.position.y = y + 1.0;
+                                } else {
+                                    if (this.velocity.x > 0) this.position.x = x - CONFIG.PLAYER_WIDTH / 2;
+                                    else if (this.velocity.x < 0) this.position.x = x + 1.0 + CONFIG.PLAYER_WIDTH / 2;
+                                    this.velocity.x = 0;
+                                }
+                                aabb = this.getAABB();
+                            }
+                        }
+                    }
+                }
+
+                // --- Z-AXIS (Horizontal Wall Sliding) ---
+                this.position.z += this.velocity.z * dt;
+                aabb = this.getAABB();
+                minX = Math.floor(aabb.minX);
+                maxX = Math.floor(aabb.maxX);
+                minY = Math.floor(aabb.minY);
+                maxY = Math.floor(aabb.maxY);
+                minZ = Math.floor(aabb.minZ);
+                maxZ = Math.floor(aabb.maxZ);
+
+                for (let z = minZ; z <= maxZ; z++) {
+                    for (let y = minY; y <= maxY; y++) {
+                        for (let x = minX; x <= maxX; x++) {
+                            const block = this.world.getBlock(x, y, z);
+                            const def = BLOCK_DEFS[block];
+                            if (def && def.solid) {
+                                if (this.onGround && (y + 1.0 - this.position.y) <= 0.6) {
+                                    this.position.y = y + 1.0;
+                                } else {
+                                    if (this.velocity.z > 0) this.position.z = z - CONFIG.PLAYER_WIDTH / 2;
+                                    else if (this.velocity.z < 0) this.position.z = z + 1.0 + CONFIG.PLAYER_WIDTH / 2;
+                                    this.velocity.z = 0;
+                                }
+                                aabb = this.getAABB();
+                            }
+                        }
+                    }
+                }
+            }
+
+            update(dt) {
+                // Check if head is underwater
+                const headX = Math.floor(this.position.x);
+                const headY = Math.floor(this.position.y + CONFIG.PLAYER_EYE_HEIGHT);
+                const headZ = Math.floor(this.position.z);
+                const headBlock = this.world.getBlock(headX, headY, headZ);
+                this.inWater = (headBlock === BLOCKS.WATER);
+
+                document.getElementById('underwater-overlay').classList.toggle('active', this.inWater);
+                document.getElementById('oxygen-bar').style.display = this.inWater ? 'flex' : 'none';
+
+                // Direction Vectors
+                const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
+                const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).normalize();
+
+                let moveX = 0;
+                let moveZ = 0;
+                if (this.keys['KeyW']) moveZ += 1;
+                if (this.keys['KeyS']) moveZ -= 1;
+                if (this.keys['KeyA']) moveX -= 1;
+                if (this.keys['KeyD']) moveX += 1;
+
+                this.isSprinting = !!this.keys['ControlLeft'] || !!this.keys['ControlRight'];
+                this.isSneaking = !!this.keys['ShiftLeft'] || !!this.keys['ShiftRight'];
+
+                const speed = this.isFlying ? CONFIG.FLY_SPEED : (this.isSprinting ? CONFIG.SPRINT_SPEED : (this.isSneaking ? CONFIG.WALK_SPEED * 0.5 : CONFIG.WALK_SPEED));
+
+                const wishDir = new THREE.Vector3()
+                    .addScaledVector(forward, moveZ)
+                    .addScaledVector(right, moveX)
+                    .normalize();
+
+                if (this.isFlying) {
+                    this.velocity.x = wishDir.x * speed;
+                    this.velocity.z = wishDir.z * speed;
+                    this.velocity.y = 0;
+                    if (this.keys['Space']) this.velocity.y = speed;
+                    if (this.keys['ShiftLeft']) this.velocity.y = -speed;
+                } else if (this.inWater) {
+                    // Water drag & swimming
+                    this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, wishDir.x * speed * 0.6, 10 * dt);
+                    this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, wishDir.z * speed * 0.6, 10 * dt);
+                    if (this.keys['Space']) {
+                        this.velocity.y = 3.5;
+                    } else {
+                        this.velocity.y = THREE.MathUtils.lerp(this.velocity.y, -1.2, 5 * dt);
+                    }
+                } else {
+                    // Ground / Air acceleration & friction
+                    const targetVx = wishDir.x * speed;
+                    const targetVz = wishDir.z * speed;
+                    const accel = this.onGround ? 14.0 : 3.0;
+
+                    this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, accel * dt);
+                    this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, accel * dt);
+
+                    // Gravity
+                    this.velocity.y -= CONFIG.GRAVITY * dt;
+
+                    // Jumping
+                    if (this.keys['Space'] && this.onGround) {
+                        this.velocity.y = CONFIG.JUMP_FORCE;
+                        this.onGround = false;
+                        audio.playStepSound('stone');
+                    }
+                }
+
+                // Physics step
+                this.resolveCollisions(dt);
+
+                // Footstep sound & View Bobbing
+                const horizSpeed = Math.sqrt(this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z);
+                if (this.onGround && horizSpeed > 0.5) {
+                    this.stepTimer += horizSpeed * dt;
+                    this.bobTimer += horizSpeed * 1.8 * dt;
+
+                    if (this.stepTimer > 2.2) {
+                        this.stepTimer = 0;
+                        const groundBlock = this.world.getBlock(Math.floor(this.position.x), Math.floor(this.position.y - 0.2), Math.floor(this.position.z));
+                        const def = BLOCK_DEFS[groundBlock];
+                        audio.playStepSound(def ? def.sound : 'grass');
+                    }
+                } else {
+                    this.bobTimer = THREE.MathUtils.lerp(this.bobTimer, 0, 5 * dt);
+                }
+
+                // Sync Camera Position & Rotation
+                const bobOffsetY = Math.sin(this.bobTimer) * 0.05;
+                const bobOffsetX = Math.cos(this.bobTimer * 0.5) * 0.04;
+
+                this.camera.position.set(
+                    this.position.x + bobOffsetX,
+                    this.position.y + CONFIG.PLAYER_EYE_HEIGHT + bobOffsetY,
+                    this.position.z
+                );
+
+                this.camera.rotation.set(0, 0, 0);
+                this.camera.rotation.y = this.yaw;
+                this.camera.rotation.x = this.pitch;
+
+                // Animate Viewmodel Hand & Punching
+                if (this.isSwinging) {
+                    this.swingProgress += 10 * dt;
+                    if (this.swingProgress >= Math.PI) {
+                        this.isSwinging = false;
+                        this.swingProgress = 0;
+                    }
+                }
+                const swingSin = Math.sin(this.swingProgress);
+                this.heldItemMesh.position.set(
+                    0.42 - swingSin * 0.15,
+                    -0.36 + bobOffsetY * 0.5 + swingSin * 0.1,
+                    -0.6 + swingSin * 0.2
+                );
+                this.heldItemMesh.rotation.set(
+                    0.2 + swingSin * 0.8,
+                    -0.4 - swingSin * 0.5,
+                    0.1 + swingSin * 0.4
+                );
+            }
+        }
+
+        /* ==========================================================================
+           12. ATMOSPHERE, DAY/NIGHT CYCLE & WEATHER SYSTEM
+           ========================================================================== */
+        class AtmosphereEngine {
+            constructor(scene, renderer) {
+                this.scene = scene;
+                this.renderer = renderer;
+                this.timeOfDay = 0.25; // 0.0 to 1.0 (0.25 = noon, 0.5 = sunset, 0.75 = midnight)
+
+                // Sun & Moon Directional Light
+                this.sunLight = new THREE.DirectionalLight(0xfff5e6, 1.2);
+                this.sunLight.castShadow = USER_SETTINGS.shadows;
+                this.sunLight.shadow.mapSize.width = 2048;
+                this.sunLight.shadow.mapSize.height = 2048;
+                this.sunLight.shadow.camera.near = 0.5;
+                this.sunLight.shadow.camera.far = 150;
+                const d = 40;
+                this.sunLight.shadow.camera.left = -d;
+                this.sunLight.shadow.camera.right = d;
+                this.sunLight.shadow.camera.top = d;
+                this.sunLight.shadow.camera.bottom = -d;
+                this.sunLight.shadow.bias = -0.0005;
+                this.scene.add(this.sunLight);
+
+                this.ambientLight = new THREE.AmbientLight(0xddeeff, 0.45);
+                this.scene.add(this.ambientLight);
+
+                // Sky Fog
+                this.scene.fog = new THREE.Fog(0x87ceeb, 20, USER_SETTINGS.renderDistance * CONFIG.CHUNK_SIZE_X * 0.95);
+
+                // 3D Procedural Voxel Clouds
+                this.initClouds();
+
+                // Weather (Rain / Snow particle system)
+                this.isRaining = false;
+                this.initWeather();
+            }
+
+            initClouds() {
+                const cloudGeo = new THREE.BoxGeometry(12, 4, 12);
+                const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+                this.cloudGroup = new THREE.Group();
+
+                for (let x = -8; x <= 8; x++) {
+                    for (let z = -8; z <= 8; z++) {
+                        if (Math.random() < 0.35) {
+                            const c = new THREE.Mesh(cloudGeo, cloudMat);
+                            c.position.set(x * 14 + (Math.random() - 0.5) * 6, CONFIG.CLOUD_HEIGHT, z * 14 + (Math.random() - 0.5) * 6);
+                            this.cloudGroup.add(c);
+                        }
+                    }
+                }
+                this.scene.add(this.cloudGroup);
+            }
+
+            initWeather() {
+                const count = 1200;
+                const geo = new THREE.BufferGeometry();
+                const pos = new Float32Array(count * 3);
+                for (let i = 0; i < count * 3; i += 3) {
+                    pos[i] = (Math.random() - 0.5) * 80;
+                    pos[i + 1] = Math.random() * 50;
+                    pos[i + 2] = (Math.random() - 0.5) * 80;
+                }
+                geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const mat = new THREE.PointsMaterial({ color: 0x93c5fd, size: 0.25, transparent: true, opacity: 0.7 });
+                this.rainParticles = new THREE.Points(geo, mat);
+                this.rainParticles.visible = false;
+                this.scene.add(this.rainParticles);
+            }
+
+            toggleWeather() {
+                this.isRaining = !this.isRaining;
+                this.rainParticles.visible = this.isRaining;
+                showToast(this.isRaining ? 'Weather: Rain Started' : 'Weather: Clear Sky');
+            }
+
+            update(dt, playerPos) {
+                // Time progression
+                if (USER_SETTINGS.timePreset === 'dynamic') {
+                    this.timeOfDay = (this.timeOfDay + dt / CONFIG.DAY_CYCLE_DURATION) % 1.0;
+                } else if (USER_SETTINGS.timePreset === 'noon') {
+                    this.timeOfDay = 0.25;
+                } else if (USER_SETTINGS.timePreset === 'sunset') {
+                    this.timeOfDay = 0.5;
+                } else if (USER_SETTINGS.timePreset === 'midnight') {
+                    this.timeOfDay = 0.75;
+                }
+
+                // Celestial angle (0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight)
+                const sunAngle = this.timeOfDay * Math.PI * 2;
+                const sunDist = 70;
+
+                this.sunLight.position.set(
+                    playerPos.x + Math.sin(sunAngle) * sunDist,
+                    playerPos.y + Math.cos(sunAngle) * sunDist,
+                    playerPos.z + 20
+                );
+                this.sunLight.target.position.copy(playerPos);
+
+                // Sky & Horizon Color Interpolation
+                let skyColor, fogColor, lightIntensity, ambientIntensity;
+                const sunHeight = Math.cos(sunAngle);
+
+                if (sunHeight > 0.2) { // Day
+                    skyColor = new THREE.Color(0x78a7ff);
+                    fogColor = new THREE.Color(0xa0c4ff);
+                    lightIntensity = 1.2;
+                    ambientIntensity = 0.5;
+                } else if (sunHeight > -0.1) { // Sunset / Dawn
+                    const t = (sunHeight + 0.1) / 0.3;
+                    skyColor = new THREE.Color(0xfd5e53).lerp(new THREE.Color(0x78a7ff), t);
+                    fogColor = new THREE.Color(0xfb923c).lerp(new THREE.Color(0xa0c4ff), t);
+                    lightIntensity = THREE.MathUtils.lerp(0.3, 1.2, t);
+                    ambientIntensity = THREE.MathUtils.lerp(0.2, 0.5, t);
+                } else { // Night
+                    skyColor = new THREE.Color(0x050814);
+                    fogColor = new THREE.Color(0x0a0f24);
+                    lightIntensity = 0.15;
+                    ambientIntensity = 0.12;
+                }
+
+                if (this.isRaining) {
+                    skyColor.lerp(new THREE.Color(0x334155), 0.6);
+                    fogColor.lerp(new THREE.Color(0x475569), 0.6);
+                    lightIntensity *= 0.6;
+                }
+
+                this.renderer.setClearColor(skyColor);
+                this.scene.fog.color.copy(fogColor);
+                this.sunLight.intensity = lightIntensity;
+                this.ambientLight.intensity = ambientIntensity;
+
+                // Drift clouds
+                this.cloudGroup.position.x = playerPos.x + (Date.now() * 0.002) % 100;
+                this.cloudGroup.position.z = playerPos.z;
+
+                // Update rain particle positions around player
+                if (this.isRaining) {
+                    const posAttr = this.rainParticles.geometry.attributes.position;
+                    for (let i = 0; i < posAttr.count; i++) {
+                        let y = posAttr.getY(i) - 35 * dt;
+                        if (y < 0) y = 45;
+                        posAttr.setY(i, y);
+                    }
+                    posAttr.needsUpdate = true;
+                    this.rainParticles.position.set(playerPos.x, playerPos.y, playerPos.z);
+                }
+            }
+        }
+
+        /* ==========================================================================
+           13. UI, INVENTORY, HOTBAR & NOTIFICATIONS MANAGER
+           ========================================================================== */
+        class UIManager {
+            constructor(player, world) {
+                this.player = player;
+                this.world = world;
+
+                this.hotbarSlots = [
+                    BLOCKS.GRASS, BLOCKS.DIRT, BLOCKS.STONE, BLOCKS.WOOD,
+                    BLOCKS.PLANKS, BLOCKS.COBBLESTONE, BLOCKS.BRICK, BLOCKS.GLASS, BLOCKS.TORCH
+                ];
+                this.activeSlotIdx = 0;
+
+                this.initHotbarUI();
+                this.initInventoryModal();
+                this.initStatusBars();
+                this.initEventListeners();
+            }
+
+            initHotbarUI() {
+                const hotbar = document.getElementById('hotbar');
+                hotbar.innerHTML = '';
+
+                this.hotbarSlots.forEach((blockId, idx) => {
+                    const slot = document.createElement('div');
+                    slot.className = `hotbar-slot ${idx === this.activeSlotIdx ? 'active' : ''}`;
+                    slot.dataset.index = idx;
+
+                    const num = document.createElement('div');
+                    num.className = 'slot-number';
+                    num.innerText = idx + 1;
+                    slot.appendChild(num);
+
+                    const def = BLOCK_DEFS[blockId];
+                    if (def && def.textures) {
+                        const texIdx = def.textures.top !== undefined ? def.textures.top : (def.textures.all || 0);
+                        const icon = atlas.renderItemIconCanvas(texIdx);
+                        slot.appendChild(icon);
+                    }
+
+                    slot.addEventListener('click', () => this.setActiveSlot(idx));
+                    hotbar.appendChild(slot);
+                });
+
+                this.updateTooltip();
+            }
+
+            setActiveSlot(idx) {
+                this.activeSlotIdx = (idx + 9) % 9;
+                const slots = document.querySelectorAll('.hotbar-slot');
+                slots.forEach((s, i) => s.classList.toggle('active', i === this.activeSlotIdx));
+                this.updateTooltip();
+                audio.playStepSound('wood');
+            }
+
+            updateTooltip() {
+                const tooltip = document.getElementById('item-name-tooltip');
+                const blockId = this.hotbarSlots[this.activeSlotIdx];
+                const def = BLOCK_DEFS[blockId];
+                if (def) {
+                    tooltip.innerText = def.name;
+                    tooltip.classList.add('visible');
+                    clearTimeout(this.tooltipTimeout);
+                    this.tooltipTimeout = setTimeout(() => tooltip.classList.remove('visible'), 1800);
+                }
+            }
+
+            initStatusBars() {
+                const healthBar = document.getElementById('health-bar');
+                healthBar.innerHTML = '';
+                for (let i = 0; i < 10; i++) {
+                    const heart = document.createElement('div');
+                    heart.className = 'heart';
+                    healthBar.appendChild(heart);
+                }
+
+                const oxygenBar = document.getElementById('oxygen-bar');
+                oxygenBar.innerHTML = '';
+                for (let i = 0; i < 10; i++) {
+                    const bubble = document.createElement('div');
+                    bubble.className = 'bubble';
+                    oxygenBar.appendChild(bubble);
+                }
+            }
+
+            initInventoryModal() {
+                const grid = document.getElementById('inventory-grid');
+                grid.innerHTML = '';
+
+                Object.keys(BLOCK_DEFS).forEach(idStr => {
+                    const id = parseInt(idStr, 10);
+                    if (id === BLOCKS.AIR) return;
+                    const def = BLOCK_DEFS[id];
+
+                    const slot = document.createElement('div');
+                    slot.className = 'inv-slot';
+                    slot.dataset.blockId = id;
+
+                    const texIdx = def.textures ? (def.textures.top !== undefined ? def.textures.top : (def.textures.all || 0)) : 0;
+                    const icon = atlas.renderItemIconCanvas(texIdx);
+                    slot.appendChild(icon);
+
+                    const lbl = document.createElement('div');
+                    lbl.className = 'item-lbl';
+                    lbl.innerText = def.name;
+                    slot.appendChild(lbl);
+
+                    slot.addEventListener('click', () => {
+                        this.hotbarSlots[this.activeSlotIdx] = id;
+                        this.initHotbarUI();
+                        this.toggleInventory(false);
+                        showToast(`Selected: ${def.name}`);
+                    });
+
+                    grid.appendChild(slot);
+                });
+
+                // Search filtering
+                document.getElementById('inventory-search-input').addEventListener('input', (e) => {
+                    const query = e.target.value.toLowerCase();
+                    document.querySelectorAll('.inv-slot').forEach(s => {
+                        const bId = parseInt(s.dataset.blockId, 10);
+                        const name = BLOCK_DEFS[bId].name.toLowerCase();
+                        s.style.display = name.includes(query) ? 'flex' : 'none';
+                    });
+                });
+            }
+
+            toggleInventory(open) {
+                const modal = document.getElementById('inventory-modal');
+                const isOpen = open !== undefined ? open : !modal.classList.contains('active');
+                modal.classList.toggle('active', isOpen);
+                if (isOpen) {
+                    document.exitPointerLock();
+                } else {
+                    document.getElementById('canvas-container').requestPointerLock();
+                }
+            }
+
+            toggleSettings(open) {
+                const modal = document.getElementById('settings-modal');
+                const isOpen = open !== undefined ? open : !modal.classList.contains('active');
+                modal.classList.toggle('active', isOpen);
+                if (isOpen) {
+                    document.exitPointerLock();
+                } else {
+                    document.getElementById('canvas-container').requestPointerLock();
+                }
+            }
+
+            initEventListeners() {
+                // Key bindings
+                window.addEventListener('keydown', (e) => {
+                    if (e.repeat) return;
+                    if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+                        this.setActiveSlot(parseInt(e.code.replace('Digit', ''), 10) - 1);
+                    }
+                    if (e.code === 'KeyE') {
+                        if (!document.getElementById('settings-modal').classList.contains('active') &&
+                            !document.getElementById('start-screen').classList.contains('active')) {
+                            this.toggleInventory();
+                        }
+                    }
+                    if (e.code === 'KeyF') {
+                        USER_SETTINGS.flight = !USER_SETTINGS.flight;
+                        this.player.isFlying = USER_SETTINGS.flight;
+                        document.getElementById('toggle-flight').checked = USER_SETTINGS.flight;
+                        showToast(this.player.isFlying ? 'Creative Flight: Enabled' : 'Creative Flight: Disabled');
+                    }
+                    if (e.code === 'F3') {
+                        e.preventDefault();
+                        document.getElementById('debug-screen').classList.toggle('active');
+                    }
+                    if (e.code === 'KeyP') {
+                        atmosphere.toggleWeather();
+                    }
+                    if (e.code === 'Escape') {
+                        if (document.getElementById('inventory-modal').classList.contains('active')) {
+                            this.toggleInventory(false);
+                        } else if (!document.getElementById('start-screen').classList.contains('active')) {
+                            this.toggleSettings();
+                        }
+                    }
+                });
+
+                // Scroll wheel hotbar selector
+                window.addEventListener('wheel', (e) => {
+                    if (document.pointerLockElement) {
+                        const dir = Math.sign(e.deltaY);
+                        this.setActiveSlot(this.activeSlotIdx + dir);
+                    }
+                }, { passive: true });
+
+                // UI buttons
+                document.getElementById('btn-close-inventory').addEventListener('click', () => this.toggleInventory(false));
+                document.getElementById('btn-resume').addEventListener('click', () => this.toggleSettings(false));
+                document.getElementById('btn-save-world').addEventListener('click', () => this.world.saveWorld());
+                document.getElementById('btn-reset-world').addEventListener('click', () => {
+                    if (confirm('Are you sure you want to reset all modifications in this world?')) {
+                        this.world.resetWorld();
+                    }
+                });
+
+                // Settings sliders
+                document.getElementById('slider-render-dist').addEventListener('input', (e) => {
+                    USER_SETTINGS.renderDistance = parseInt(e.target.value, 10);
+                    document.getElementById('val-render-dist').innerText = USER_SETTINGS.renderDistance;
+                    this.world.scene.fog.far = USER_SETTINGS.renderDistance * CONFIG.CHUNK_SIZE_X * 0.95;
+                });
+                document.getElementById('slider-fov').addEventListener('input', (e) => {
+                    USER_SETTINGS.fov = parseInt(e.target.value, 10);
+                    document.getElementById('val-fov').innerText = USER_SETTINGS.fov;
+                    this.player.camera.fov = USER_SETTINGS.fov;
+                    this.player.camera.updateProjectionMatrix();
+                });
+                document.getElementById('slider-sens').addEventListener('input', (e) => {
+                    USER_SETTINGS.sensitivity = parseFloat(e.target.value);
+                    document.getElementById('val-sens').innerText = USER_SETTINGS.sensitivity.toFixed(1);
+                });
+                document.getElementById('slider-volume').addEventListener('input', (e) => {
+                    USER_SETTINGS.volume = parseInt(e.target.value, 10) / 100;
+                    document.getElementById('val-volume').innerText = e.target.value;
+                });
+                document.getElementById('select-time-of-day').addEventListener('change', (e) => {
+                    USER_SETTINGS.timePreset = e.target.value;
+                });
+                document.getElementById('toggle-shadows').addEventListener('change', (e) => {
+                    USER_SETTINGS.shadows = e.target.checked;
+                    showToast('Shadows updated (re-mesh chunks)');
+                });
+                document.getElementById('toggle-flight').addEventListener('change', (e) => {
+                    USER_SETTINGS.flight = e.target.checked;
+                    this.player.isFlying = USER_SETTINGS.flight;
+                });
+            }
+
+            updateDebug(fps, ms, raycaster, chunksLoaded, facesCount) {
+                if (!document.getElementById('debug-screen').classList.contains('active')) return;
+
+                document.getElementById('dbg-fps').innerText = Math.round(fps);
+                document.getElementById('dbg-ms').innerText = ms.toFixed(1) + 'ms';
+                document.getElementById('dbg-xyz').innerText = `${this.player.position.x.toFixed(2)} / ${this.player.position.y.toFixed(2)} / ${this.player.position.z.toFixed(2)}`;
+                document.getElementById('dbg-block').innerText = `${Math.floor(this.player.position.x)} ${Math.floor(this.player.position.y)} ${Math.floor(this.player.position.z)}`;
+                document.getElementById('dbg-chunk').innerText = `${Math.floor(this.player.position.x / 16)}, ${Math.floor(this.player.position.z / 16)}`;
+
+                // Facing direction calculation
+                const yawDeg = ((this.player.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                let facing = 'North (-Z)';
+                if (yawDeg >= Math.PI * 0.25 && yawDeg < Math.PI * 0.75) facing = 'West (-X)';
+                else if (yawDeg >= Math.PI * 0.75 && yawDeg < Math.PI * 1.25) facing = 'South (+Z)';
+                else if (yawDeg >= Math.PI * 1.25 && yawDeg < Math.PI * 1.75) facing = 'East (+X)';
+                document.getElementById('dbg-facing').innerText = facing;
+
+                const biome = BiomeManager.getBiome(Math.floor(this.player.position.x), Math.floor(this.player.position.z));
+                document.getElementById('dbg-biome').innerText = biome;
+                document.getElementById('dbg-chunks-loaded').innerText = chunksLoaded;
+                document.getElementById('dbg-faces').innerText = facesCount;
+                document.getElementById('dbg-flight').innerText = this.player.isFlying ? 'Enabled' : 'Disabled';
+
+                if (raycaster.target) {
+                    const def = BLOCK_DEFS[raycaster.target.blockId];
+                    document.getElementById('dbg-target').innerText = `${def ? def.name : 'Block'} at ${raycaster.target.wx}, ${raycaster.target.wy}, ${raycaster.target.wz}`;
+                } else {
+                    document.getElementById('dbg-target').innerText = 'None';
+                }
+            }
+        }
+
+        function showToast(msg) {
+            const c = document.getElementById('toast-container');
+            const t = document.createElement('div');
+            t.className = 'toast';
+            t.innerText = msg;
+            c.appendChild(t);
+            setTimeout(() => {
+                t.style.opacity = '0';
+                t.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => t.remove(), 300);
+            }, 2500);
+        }
+
+        /* ==========================================================================
+           14. MAIN INITIALIZATION & GAME LOOP
+           ========================================================================== */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(USER_SETTINGS.fov, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Core systems initialization
+        const world = new World(scene);
+        const particles = new ParticleEngine(scene);
+        const player = new PlayerController(camera, world, particles, scene);
+        const raycaster = new VoxelRaycaster(world, camera, scene);
+        const atmosphere = new AtmosphereEngine(scene, renderer);
+        const ui = new UIManager(player, world);
+
+        // Pre-warm chunk generation around player immediately
+        world.update(player.position);
+
+        // Mouse Controls & Pointer Lock
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function enterGame() {
+            const startScreen = document.getElementById('start-screen');
+            startScreen.classList.remove('active');
+            startScreen.style.display = 'none';
+
+            try {
+                renderer.domElement.requestPointerLock();
+            } catch (err) {
+                console.warn('Pointer lock request error:', err);
+            }
+
+            audio.ensureContext();
+            showToast('Entered World! Click screen anytime to lock mouse.');
+        }
+
+        document.getElementById('btn-play').addEventListener('click', enterGame);
+
+        document.getElementById('btn-world-settings').addEventListener('click', () => {
+            const startScreen = document.getElementById('start-screen');
+            startScreen.classList.remove('active');
+            startScreen.style.display = 'none';
+            ui.toggleSettings(true);
+        });
+
+        container.addEventListener('click', () => {
+            if (!document.getElementById('start-screen').classList.contains('active') &&
+                !document.getElementById('settings-modal').classList.contains('active') &&
+                !document.getElementById('inventory-modal').classList.contains('active')) {
+                container.requestPointerLock();
+                audio.ensureContext();
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === container) {
+                const sens = 0.0022 * USER_SETTINGS.sensitivity;
+                player.yaw -= e.movementX * sens;
+                player.pitch -= e.movementY * sens;
+                player.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, player.pitch));
+            }
+        });
+
+        window.addEventListener('keydown', (e) => player.keys[e.code] = true);
+        window.addEventListener('keyup', (e) => player.keys[e.code] = false);
+
+        // Block Break (Left Click) & Block Place (Right Click)
+        window.addEventListener('mousedown', (e) => {
+            if (document.pointerLockElement !== container) return;
+
+            if (e.button === 0) { // Left Click: Break Block
+                player.triggerSwing();
+                if (raycaster.target) {
+                    const t = raycaster.target;
+                    const bDef = BLOCK_DEFS[t.blockId];
+                    if (bDef && !bDef.indestructible) {
+                        particles.emitBlockBreakDebris(t.wx, t.wy, t.wz, t.blockId);
+                        audio.playBlockBreak(bDef.sound);
+                        world.setBlock(t.wx, t.wy, t.wz, BLOCKS.AIR);
+                    }
+                }
+            } else if (e.button === 2) { // Right Click: Place Block
+                player.triggerSwing();
+                if (raycaster.target) {
+                    const t = raycaster.target;
+                    const px = t.wx + t.normal[0];
+                    const py = t.wy + t.normal[1];
+                    const pz = t.wz + t.normal[2];
+
+                    // Check player collision bounding box
+                    const pAABB = player.getAABB();
+                    const blockAABB = {
+                        minX: px, maxX: px + 1,
+                        minY: py, maxY: py + 1,
+                        minZ: pz, maxZ: pz + 1
+                    };
+
+                    const intersects = !(
+                        blockAABB.maxX <= pAABB.minX || blockAABB.minX >= pAABB.maxX ||
+                        blockAABB.maxY <= pAABB.minY || blockAABB.minY >= pAABB.maxY ||
+                        blockAABB.maxZ <= pAABB.minZ || blockAABB.minZ >= pAABB.maxZ
+                    );
+
+                    const heldBlock = ui.hotbarSlots[ui.activeSlotIdx];
+                    if (!intersects && heldBlock !== BLOCKS.AIR) {
+                        world.setBlock(px, py, pz, heldBlock);
+                        audio.playBlockPlace();
+                    }
+                }
+            }
+        });
+
+        // Prevent default context menu on right-click
+        window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // FPS & Timing
+        let lastTime = performance.now();
+        let frameCount = 0;
+        let fpsTimer = 0;
+        let currentFps = 60;
+        let currentMs = 16.6;
+
+        function gameLoop(now) {
+            requestAnimationFrame(gameLoop);
+
+            const dt = Math.min((now - lastTime) / 1000, 0.1);
+            lastTime = now;
+
+            frameCount++;
+            fpsTimer += dt;
+            if (fpsTimer >= 0.5) {
+                currentFps = (frameCount / fpsTimer);
+                currentMs = dt * 1000;
+                frameCount = 0;
+                fpsTimer = 0;
+            }
+
+            // Update Systems
+            player.update(dt);
+            world.update(player.position);
+            raycaster.update();
+            particles.update(dt);
+            atmosphere.update(dt, player.position);
+
+            // Compute loaded faces for debug
+            let totalQuads = 0;
+            world.chunks.forEach(chunk => {
+                if (chunk.mesh && chunk.mesh.geometry.attributes.position) {
+                    totalQuads += chunk.mesh.geometry.attributes.position.count / 6;
+                }
+            });
+
+            ui.updateDebug(currentFps, currentMs, raycaster, world.chunks.size, totalQuads);
+
+            // Render
+            renderer.render(scene, camera);
+        }
+
+        // Launch Engine
+        requestAnimationFrame(gameLoop);
+        console.log('VoxelCraft 3D Engine loaded successfully.');
+
+    })();
+    </script>
+</body>
+</html>
